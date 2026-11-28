@@ -28,6 +28,9 @@ class ActiveRunnerTest(unittest.TestCase):
     def test_srv1_runner(self):
         self.assertEqual(active_runner({"BFME_PR_RUNNER": "bfme2-srv1-compiler-v1"}), "bfme2-srv1-compiler-v1")
 
+    def test_srv1_v2_runner(self):
+        self.assertEqual(active_runner({"BFME_PR_RUNNER": "bfme2-srv1-compiler-v2"}), "bfme2-srv1-compiler-v2")
+
     def test_boat_runner_explicit(self):
         self.assertEqual(active_runner({"BFME_PR_RUNNER": "boat-small/from=bfme2-compiler-v1"}),
                          "boat-small/from=bfme2-compiler-v1")
@@ -38,7 +41,7 @@ class ActiveRunnerTest(unittest.TestCase):
 
     def test_unknown_runner_fails_closed(self):
         with self.assertRaises(ValueError):
-            active_runner({"BFME_PR_RUNNER": "bfme2-srv1-compiler-v2"})
+            active_runner({"BFME_PR_RUNNER": "bfme2-srv1-compiler-v99"})
 
 
 class ApprovedImageProfilesTest(unittest.TestCase):
@@ -52,6 +55,10 @@ class ApprovedImageProfilesTest(unittest.TestCase):
     def test_srv1_pair_approved(self):
         srv1 = APPROVED_RUNNERS["bfme2-srv1-compiler-v1"]
         self.assertIn((srv1["image_sha256"], srv1["profile_sha256"]), APPROVED_IMAGE_PROFILES)
+
+    def test_srv1_v2_pair_approved(self):
+        srv1_v2 = APPROVED_RUNNERS["bfme2-srv1-compiler-v2"]
+        self.assertIn((srv1_v2["image_sha256"], srv1_v2["profile_sha256"]), APPROVED_IMAGE_PROFILES)
 
     def test_unapproved_pair_rejected(self):
         self.assertNotIn(("0" * 64, "1" * 64), APPROVED_IMAGE_PROFILES)

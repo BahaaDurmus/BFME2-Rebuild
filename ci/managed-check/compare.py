@@ -62,7 +62,64 @@ def protected_judge(work, roots, baseline):
     judge.build.compiler_environment = compiler_environment
     if judge.checker_hash() != PIN["checker"]:
         raise ValueError("The protected native engine identity differs from the approved engine.")
+    _install_config_and_ledger_memos(judge)
     return judge
+
+
+def _install_config_and_ledger_memos(judge):
+    """Deduplicate identical immutable config JSON parses and verified ledger loads within one process."""
+    orig_config_read = getattr(judge, "_config_read", None)
+    config_lock = getattr(judge, "_CONFIG_LOCK", None)
+    if callable(orig_config_read):
+        by_digest = {}
+
+        def cached_config_read(path):
+            payload = Path(path).read_bytes()
+            sig = hashlib.sha256(payload).digest()
+            if config_lock is not None:
+                with config_lock:
+                    doc = by_digest.get(sig)
+                    if doc is None:
+                        if len(by_digest) >= 16:
+                            by_digest.pop(next(iter(by_digest)))
+                        doc = judge.json.loads(payload)
+                        by_digest[sig] = doc
+                    return doc, sig
+            doc = by_digest.get(sig)
+            if doc is None:
+                if len(by_digest) >= 16:
+                    by_digest.pop(next(iter(by_digest)))
+                doc = judge.json.loads(payload)
+                by_digest[sig] = doc
+            return doc, sig
+
+        judge._config_read = cached_config_read
+
+    orig_ledger = getattr(judge, "ledger", None)
+    if callable(orig_ledger):
+        state = {"key": None, "digests": None, "ledger": None}
+
+        def cached_ledger(job):
+            job_path = Path(job)
+            bare = str(getattr(judge, "BARE", ""))
+            names = ("map.json", "header_manifest.json", "symbols.json")
+            try:
+                main_ref = Git(Path(bare)).rev("refs/heads/main") if bare else ""
+                digests = tuple(hashlib.sha256((job_path / "config" / name).read_bytes()).digest() for name in names)
+            except Exception:
+                main_ref, digests = None, None
+            key = (bare, main_ref)
+            if (digests is not None and main_ref is not None and state["ledger"] is not None
+                    and state["key"] == key and state["digests"] == digests):
+                return state["ledger"]
+            loaded = orig_ledger(job_path)
+            if digests is not None and main_ref is not None:
+                state["key"] = key
+                state["digests"] = digests
+                state["ledger"] = loaded
+            return loaded
+
+        judge.ledger = cached_ledger
 
 
 LOCAL_LABEL = re.compile(r"\$L\d+\Z")
@@ -776,7 +833,7 @@ def main(admission, out):
         attach_blockers(judge, work / "head", new, baseline=old, include_symbols=True)
         objects = [(path, *(work / side / "obj" / (path.replace("/", "_") + ".obj")
                             for side in ("base", "head"))) for path in plan["request_paths"]]
-        record_pairs(judge, work / "base", objects, new)
+        record_pairs(judge, work / "head", objects, new)
         report, counts, functions = make_report(git, judge, plan, tip, old, new,
             lambda path: work / "head/obj" / (path.replace("/", "_") + ".obj"))
         if advisory_root := os.environ.get("BFME_INLINE_EXPORT"):

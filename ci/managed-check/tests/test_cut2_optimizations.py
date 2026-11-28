@@ -419,5 +419,69 @@ class SharedEhAndVtableTests(unittest.TestCase):
             self.assertEqual(len(compare.native_blockers(outcome, judge=None, obj=None)), 2)
 
 
+class ConfigAndLedgerMemoTests(unittest.TestCase):
+    def test_config_and_ledger_memos_deduplicate_by_digest_and_fail_closed(self):
+        import json as _json
+        import threading
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg_a = root / "side_a/config"
+            cfg_b = root / "side_b/config"
+            cfg_a.mkdir(parents=True)
+            cfg_b.mkdir(parents=True)
+            for name, content in (
+                ("map.json", '{"rows":[]}'),
+                ("header_manifest.json", '{"drafts":[]}'),
+                ("symbols.json", '{"symbols":{}}'),
+            ):
+                (cfg_a / name).write_text(content, encoding="utf-8")
+                (cfg_b / name).write_text(content, encoding="utf-8")
+
+            loads = []
+            ledger_calls = []
+
+            class FakeJson:
+                def loads(self, payload):
+                    loads.append(len(payload))
+                    return _json.loads(payload)
+
+            fake_judge = SimpleNamespace(
+                json=FakeJson(),
+                _CONFIG_LOCK=threading.RLock(),
+                _config_read=lambda p: (_json.loads(Path(p).read_bytes()), b""),
+                BARE=root / "repo.git",
+                ledger=lambda job: (ledger_calls.append(str(job)), {"ok": str(job)})[1],
+            )
+            compare._install_config_and_ledger_memos(fake_judge)
+
+            # Different paths with identical content parse only once.
+            d1, s1 = fake_judge._config_read(cfg_a / "symbols.json")
+            d2, s2 = fake_judge._config_read(cfg_b / "symbols.json")
+            self.assertEqual((d1, s1), (d2, s2))
+            self.assertEqual(len(loads), 1)
+
+            # Mutated file content misses cache immediately.
+            (cfg_b / "symbols.json").write_text('{"symbols":{"x":1}}', encoding="utf-8")
+            d3, _ = fake_judge._config_read(cfg_b / "symbols.json")
+            self.assertEqual(d3["symbols"], {"x": 1})
+            self.assertEqual(len(loads), 2)
+            (cfg_b / "symbols.json").write_text('{"symbols":{}}', encoding="utf-8")
+
+            # Ledger deduplicates across side_a and side_b for same (BARE, main_ref, config digests).
+            fake_rev = {"sha": "a" * 40}
+            with mock.patch.object(compare, "Git", side_effect=lambda _p: SimpleNamespace(rev=lambda _r: fake_rev["sha"])):
+                l1 = fake_judge.ledger(root / "side_a")
+                l2 = fake_judge.ledger(root / "side_b")
+                self.assertIs(l1, l2)
+                self.assertEqual(len(ledger_calls), 1)
+                # Moving main ref invalidates memo immediately.
+                fake_rev["sha"] = "b" * 40
+                l3 = fake_judge.ledger(root / "side_b")
+                self.assertEqual(len(ledger_calls), 2)
+                self.assertIsNot(l3, l1)
+
+
 if __name__ == "__main__":
     unittest.main()

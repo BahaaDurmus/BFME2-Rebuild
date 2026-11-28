@@ -130,6 +130,71 @@ class BaseCacheTests(unittest.TestCase):
             self.assertEqual(compiled, ["src/Bar.cpp"])
             self.assertEqual(list(res), ["src/Foo.cpp", "src/Bar.cpp"])
 
+    def test_judged_outcome_cached_and_invalidated_on_ledger_or_checker_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, job, row, plan, sources, hashes, tools, _, _ = self._fixture(tmp)
+            plan = dict(plan, checker="1" * 64, baseline_sha256="2" * 64)
+            cache = root / "cache"
+            oids = {
+                "expected/Foo.cpp.json": "a" * 40,
+                "config/map.json": "b" * 40,
+                "config/symbols.json": "c" * 40,
+                "config/header_manifest.json": "d" * 40,
+            }
+
+            class FakeGit:
+                def run(self, *args, check=True):
+                    ref = args[1].split(":", 1)[1]
+                    if ref in oids:
+                        return mock.Mock(returncode=0, stdout=(oids[ref] + "\n").encode("ascii"))
+                    return mock.Mock(returncode=1, stdout=b"")
+
+            outcome = {"rows": [{"rva": "0x1", "status": "MATCH"}], "gates": [], "object_verified": True}
+            cfg = ("map.json", "symbols.json", "header_manifest.json")
+            jkey = base_cache.judge_key(FakeGit(), plan, "src/Foo.cpp", cfg)
+            self.assertIsNotNone(jkey)
+            self.assertTrue(base_cache.store(cache, row, plan, job, tools, hashes,
+                                             outcome=outcome, expected_judge_key=jkey))
+
+            # Full hit skips judge.ledger() and judge.judge_tu() while still materializing the .obj.
+            class FailIfJudged:
+                def ledger(self, _job):
+                    raise AssertionError("ledger should not be called on judged hit")
+                def judge_tu(self, _job, _tu, _ledger):
+                    raise AssertionError("judge_tu should not be called on judged hit")
+
+            job_hit = root / "job_hit"
+            with mock.patch.object(base_cache, "projection", return_value=(sources, hashes)), \
+                 mock.patch.object(base_cache, "CONFIG", cfg):
+                res = base_cache.measure_base_with_cache(
+                    FakeGit(), FailIfJudged(), plan, tools, job_hit, cache,
+                    measure_fn=lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("should not compile")),
+                )
+            self.assertEqual(res["src/Foo.cpp"], outcome)
+            self.assertTrue((job_hit / "obj/src_Foo.cpp.obj").is_file())
+            self.assertTrue((job_hit / "obj/src_Foo.cpp.obj.compile.json").is_file())
+
+            # Changing expected JSON OID MUST invalidate cached outcome and re-run judge_tu (without recompiling).
+            oids["expected/Foo.cpp.json"] = "9" * 40
+            judged_calls = []
+
+            class CountingJudge:
+                def effective_source(self, name, raw): return raw
+                def ledger(self, _job): return {"ok": True}
+                def judge_tu(self, _job, tu, _ledger):
+                    judged_calls.append(tu)
+                    return {"rows": [{"rva": "0x2", "status": "MATCH"}], "gates": [], "object_verified": True}
+
+            with mock.patch.object(base_cache, "projection", return_value=(sources, hashes)), \
+                 mock.patch.object(base_cache, "CONFIG", cfg), \
+                 mock.patch.object(base_cache, "data_entry"):
+                res2 = base_cache.measure_base_with_cache(
+                    FakeGit(), CountingJudge(), plan, tools, root / "job_rejudge", cache,
+                    measure_fn=lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("should not compile")),
+                )
+            self.assertEqual(judged_calls, ["src/Foo.cpp"])
+            self.assertEqual(res2["src/Foo.cpp"]["rows"][0]["rva"], "0x2")
+
 
 if __name__ == "__main__":
     unittest.main()

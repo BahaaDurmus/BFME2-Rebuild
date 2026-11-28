@@ -1283,6 +1283,21 @@ GRAPH_CHANGES += (WIDE_DEADLINE_GRAPH,) + tuple(
 )
 GRAPH_PATHS |= set(WIDE_DEADLINE_GRAPH)
 
+FAST_COMPILER_V2_GRAPH = {
+    'ci/managed-check/base_cache.py': ('2798fab46515ace3e84df8ceb5fadd2b9b8ac12166c3bf9edfbe125cd5f6b360', '90b214ac842308796657c99537449d7b1a8c08220c052db6992b2330683771a7'),
+    'ci/managed-check/common.py': ('7f06a79cf2e215dfb1b680c262c91f949ef9605fd89b0f0dd378d1fe7a3c3189', '916936aecd8249f599a40dc3ae70cafca9f6da5218fc31d323eeca9089011fbd'),
+    'ci/managed-check/compare.py': ('9161ea0a99eb48ef2ecd899136c2915136f323aa5ed67838216610d104232599', 'cdad0e8ae3c9a560d50ed58b0835441b876b35ac371812ad3fe9c6899d90cbfd'),
+    'ci/managed-check/bundle.sha256': ('d0b16ff08f0c5b1f939e09c238b50a449896199acfcbcc4ed501ef4eb55244f4', '179ec16d3cf3d7862d470e7851f6fe70c6dd87ab82150184e05f7b9c0d8e618f'),
+}
+GRAPH_CHANGES += (FAST_COMPILER_V2_GRAPH,) + tuple(
+    advance_graph(previous, FAST_COMPILER_V2_GRAPH)
+    for previous in GRAPH_CHANGES
+    if BUNDLE in previous and previous[BUNDLE][1] == FAST_COMPILER_V2_GRAPH[BUNDLE][0]
+    and all(previous[path][1] == FAST_COMPILER_V2_GRAPH[path][0]
+            for path in previous.keys() & FAST_COMPILER_V2_GRAPH.keys())
+)
+GRAPH_PATHS |= set(FAST_COMPILER_V2_GRAPH)
+
 COMPACT_SCOPE = {"ci/managed-state/state_delta.py", "ci/managed-state/state_origin.py",
                  "ci/managed-state/bundle.sha256"}
 MAX_DIFF_BYTES = 4 * 1024**2

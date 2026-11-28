@@ -14,7 +14,7 @@ on:
   # GitHub refused a push trigger in this file (startup_failure). A landing by the Actions bot starts no push run;
   # the landing workflow's own bfme-land-next / bfme-admit-request chain covers that case.
   schedule:
-    - cron: '41 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch:
 
 permissions: {}

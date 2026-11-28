@@ -23,6 +23,10 @@ APPROVED_RUNNERS = {
         "image_sha256": "f7f41fb0ed9dae26567d42ade2dfef53e33bedf60d803cab42e49d282f831df3",
         "profile_sha256": "863fb71483c8e3d18b1788dca694a3787018aee4b0b2b25c18cb940f14222f86",
     },
+    "bfme2-srv1-compiler-v2": {
+        "image_sha256": "68d1e57fbe875a109297ec92e85325af867fdb8824add1a5d3433acfb39661d2",
+        "profile_sha256": "9bde44f5477560246178c904a25f8a285fb9e1e3af7a73b93b8a43887224da7f",
+    },
 }
 
 
