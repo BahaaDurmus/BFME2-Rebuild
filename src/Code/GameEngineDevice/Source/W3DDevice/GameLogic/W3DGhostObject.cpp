@@ -196,6 +196,41 @@ W3DRenderObjectSnapshot::~W3DRenderObjectSnapshot()
 // FUNCTION: BFME2 0x00063A1D size=90 name=?freeSnapShot@W3DGhostObject@@UAEXH@Z evidence=N:ledger tier=B hypothesis:cohesion
 
 // FUNCTION: BFME2 0x00063A77 size=167 name=?removeGhostObject@W3DGhostObjectManager@@QAEXPAVGhostObject@@@Z evidence=N:ledger tier=B hypothesis:cohesion
+void W3DGhostObjectManager::removeGhostObject(GhostObject *ghost)
+{
+	if (!ghost)
+		return;
+
+	W3DGhostObject *mod = static_cast<W3DGhostObject *>(ghost);
+
+	mod->freeAllSnapShots();
+
+	// Verify the object is on the used list and not already on the free list.
+	W3DGhostObject *cur = m_usedModules;
+	while (cur && cur != mod)
+		cur = cur->m_nextSystem;
+	if (!cur)
+		return;
+
+	cur = m_freeModules;
+	while (cur && cur != mod)
+		cur = cur->m_nextSystem;
+	if (cur)
+		return;
+
+	if (mod->m_nextSystem)
+		mod->m_nextSystem->m_prevSystem = mod->m_prevSystem;
+	if (mod->m_prevSystem)
+		mod->m_prevSystem->m_nextSystem = mod->m_nextSystem;
+	else
+		m_usedModules = mod->m_nextSystem;
+
+	mod->m_prevSystem = 0;
+	mod->m_nextSystem = m_freeModules;
+	if (m_freeModules)
+		m_freeModules->m_prevSystem = mod;
+	m_freeModules = mod;
+}
 
 // FUNCTION: BFME2 0x00063B1E size=148 name=?addGhostObject@W3DGhostObjectManager@@UAEPAVGhostObject@@PAVObject@@@Z evidence=N:ledger tier=B hypothesis:cohesion
 
