@@ -163,6 +163,23 @@ int CommandTranslator::createDockMessage(Drawable *draw, int commandType)
 }
 
 // FUNCTION: BFME2 0x00429198 size=48 name=?isSystemMessage@@YA_NPBVGameMessage@@@Z evidence=N:ledger
+static Bool isSystemMessage(const GameMessage *msg)
+{
+	if (!msg)
+		return false;
+
+	switch (msg->getType())
+	{
+	case GameMessage::MSG_DESTROY_SELECTED_GROUP:
+	case GameMessage::MSG_SET_REPLAY_CAMERA:
+	case GameMessage::MSG_LOGIC_CRC:
+	case GameMessage::MSG_LW_TRANSITION_TO_TACTICAL_COMPLETE:
+	case GameMessage::MSG_LW_TRANSITION_TO_STRATEGIC_COMPLETE:
+		return true;
+	default:
+		return false;
+	}
+}
 
 
 // FUNCTION: BFME2 0x004291C8 size=174 name=?canObjectForceAttack@@YAHPAVObject@@PBV1@PBUCoord3D@@@Z evidence=N:ledger
