@@ -10,6 +10,7 @@
 #include "GameLogic/Module/HijackerUpdate.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/GameLogic.h"
+#include "Common/Xfer.h"
 // FUNCTION: BFME2 0x003A433B size=6 name=?name@Rva003A433BNamed@@QBEPBDXZ evidence=?:placeholder tier=B hypothesis:cohesion
 const char *FadeAndDieOrnamentUpdate::GetSnapshotName() const
 {
@@ -35,6 +36,17 @@ NameKeyType FadeAndDieOrnamentUpdate::getModuleNameKey() const
 // FUNCTION: BFME2 0x003A439D size=79 name=??0FadeAndDieOrnamentUpdate@@QAE@PAVThing@@PBVModuleData@@@Z evidence=N:ledger tier=B hypothesis:cohesion
 
 // FUNCTION: BFME2 0x003A4408 size=84 name=?xfer@Rva003A4322@@MAEXPAVXfer@@@Z evidence=?:placeholder tier=B hypothesis:cohesion
+void FadeAndDieOrnamentUpdate::xfer(Xfer *xfer)
+{
+	Xfer::Version version(1, 2);
+	*xfer == version;
+	UpdateModule::xfer(xfer);
+	if (xfer->IsLightCRC())
+		return;
+	XferObjectID(xfer, &m_unk0x20);
+	if (version.m_minimum >= 2)
+		*xfer == m_unk0x24;
+}
 
 // FUNCTION: BFME2 0x003A445C size=23 name=?getTargetObject@HijackerUpdate@@QBEPAVObject@@XZ evidence=N:ledger tier=B hypothesis:Z
 Object *HijackerUpdate::getTargetObject() const
