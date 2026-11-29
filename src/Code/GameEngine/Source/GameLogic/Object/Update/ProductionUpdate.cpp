@@ -135,8 +135,12 @@ UnsignedInt ProductionUpdate::countUnitTypeInQueue(const ThingTemplate *unitType
 	const ProductionEntry *p = firstProduction();
 	while (p)
 	{
-		if (p->m_unk0x04 == 1 && unitType->isEquivalentTo(p->m_unk0x08))
-			++count;
+		if (p->m_unk0x04 == 1)
+		{
+			const ThingTemplate *produced = p->m_unk0x08;
+			if (unitType->isEquivalentTo(produced))
+				++count;
+		}
 		p = nextProduction(p);
 	}
 	return count;
