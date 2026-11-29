@@ -8,6 +8,8 @@
 // Extent is a hypothesis; only Object VERIFIED establishes recovery.
 // Edges: left=unknown-rows right=unknown-rows
 #include "GameLogic/CrateSystem.h"
+
+extern unsigned char g_00E01EA8;
 // FUNCTION: BFME2 0x0035C959 size=6 name=?Rva0035C959Get@@YAHXZ evidence=?:placeholder tier=B hypothesis:mm1-neighbour-shared-data
 int Rva0035C959Get()
 {
@@ -84,6 +86,19 @@ CrateSystem::~CrateSystem()
 // FUNCTION: BFME2 0x0035CE52 size=84 name=??4CrateTemplate@@QAEAAV0@ABV0@@Z evidence=N:ledger
 
 // FUNCTION: BFME2 0x0035CEA6 size=106 name=?newCrateTemplateOverride@CrateSystem@@QAEPAVCrateTemplate@@PAV2@@Z evidence=N:ledger
+CrateTemplate *CrateSystem::newCrateTemplateOverride(CrateTemplate *crateToOverride)
+{
+	if (!crateToOverride)
+		return NULL;
+
+	CrateTemplate *newOverride = new CrateTemplate;
+	g_00E01EA8 = 1;
+	*newOverride = *crateToOverride;
+	g_00E01EA8 = 0;
+	newOverride->markAsOverride();
+	crateToOverride->setNextOverride(newOverride);
+	return newOverride;
+}
 
 // FUNCTION: BFME2 0x0035CF2C size=190 name=?newCrateTemplate@CrateSystem@@QAEPAVCrateTemplate@@VAsciiString@@@Z evidence=N:ledger
 
