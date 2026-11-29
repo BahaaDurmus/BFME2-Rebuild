@@ -8,6 +8,7 @@
 #include "GameLogic/Module/DualWeaponBehaviorModuleData.h"
 #include "GameLogic/Module/DualWeaponBehavior.h"
 #include "Common/NameKeyGenerator.h"
+#include "Common/Xfer.h"
 
 // The table retail passes to MultiIniFieldParse::add (VA 0x00C41858), read back
 // entry by entry from the image.
@@ -56,4 +57,13 @@ void DualWeaponBehaviorModuleData::buildFieldParse(MultiIniFieldParse &parse)
 // FUNCTION: BFME2 0x0045AE55 size=88 name=??0DualWeaponBehavior@@QAE@PAVThing@@PBVModuleData@@@Z evidence=N:ledger
 
 // FUNCTION: BFME2 0x0045AEC9 size=75 name=?xfer@Rva0045ADC1@@MAEXPAVXfer@@@Z evidence=?:placeholder
+void DualWeaponBehavior::xfer(Xfer *xfer)
+{
+	Xfer::Version version(1, 2);
+	*xfer == version;
+	UpdateModule::xfer(xfer);
+	*xfer == m_unk0x20;
+	if (version.m_minimum >= 2)
+		*xfer == m_unk0x24;
+}
 
