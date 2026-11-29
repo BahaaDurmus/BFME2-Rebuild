@@ -6,6 +6,7 @@
 #include "Common/GameType.h"
 #include "Common/Coord3D.h"
 #include "Common/Coord2D.h"
+#include "Common/Region2D.h"
 
 static const Real kMathPi = 3.14159265358979323846f;
 // FUNCTION: BFME2 0x000034FA size=42 name=?areApproxEqual@@YA_NMMM@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
@@ -120,6 +121,10 @@ Coord3D operator-(Coord3D v)
 // FUNCTION: BFME2 0x00004BEE size=24 name=?GetZVector@Matrix4D@@QBEAAVCoord3D@@AAU2@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=B hypothesis:mm1-gap-unit
 // FUNCTION: BFME2 0x00004C28 size=6 name=?width@Region2D@@QBEMXZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
 // FUNCTION: BFME2 0x00004C2E size=55 name=?isInside@Region2D@@QBE_NABVCoord2D@@@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+Bool Region2D::isInside(const Coord2D &point) const
+{
+	return point.x > lo.x && point.x < hi.x && point.y > lo.y && point.y < hi.y;
+}
 // FUNCTION: BFME2 0x00004C65 size=72 name=?IsExactlyEqualTo@Region2D@@QBE_NABU1@@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
 // FUNCTION: BFME2 0x00004CAD size=28 name=??8ICoord2D@@QBE_NABUICoord2DBase@@@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
 // FUNCTION: BFME2 0x00004CC9 size=28 name=??9ICoord2D@@QBE_NABUICoord2DBase@@@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
