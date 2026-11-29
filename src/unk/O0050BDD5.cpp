@@ -4,7 +4,16 @@
 // Extents and edges are hypotheses; byte verification alone does not establish original TU boundaries.
 // Edges: left=no-edge-evidence right=unknown-rows; proof_first=false
 // Hypothesis rules: hypothesis:cohesion, hypothesis:name:invented
+#include "GameLogic/WeaponEffects/FireLogicNugget.h"
+#include "GameLogic/Object.h"
+
 // FUNCTION: BFME2 0x0050BDD5 size=24 name=?doEffectObject@FireLogicNugget@@QAEXHPAURva0050BDD5Arg@@@Z evidence=N:ledger tier=B hypothesis:name:invented
+void FireLogicNugget::doEffectObject(const ProjectileNuggetFireInfo *info, Object *victim)
+{
+	if (victim == NULL)
+		return;
+	doEffectPosition(info, victim->getPosition());
+}
 
 // FUNCTION: BFME2 0x0050BDED size=71 name=?q4Notify002CCCF3@@YAXPAXPAVMade002CCCF3@@HH@Z evidence=N:ledger tier=B hypothesis:cohesion
 
