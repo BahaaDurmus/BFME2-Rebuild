@@ -114,6 +114,8 @@ def docker_judge_command(revision, tus, config, *, repo_root, git_common_dir, im
     command = [docker, "run", "--rm", "--network", "none",
                *bind(repo_root, "/work"), *bind(git_common_dir, "/git"), *bind(roots["vc71"], "/opt/vc71"),
                "--mount", f"type=volume,source={state_volume},target=/state"]
+    if roots.get("vcruntime"):
+        command += bind(roots["vcruntime"], "/opt/vcruntime")
     if roots.get("runner"):
         command += bind(roots["runner"], "/opt/runner")
     command += [image, *judge_arguments(revision, tus)]

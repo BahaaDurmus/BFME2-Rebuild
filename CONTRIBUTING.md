@@ -51,13 +51,17 @@ the reference build. Changes need both good source and a passing check.
   `Removed-Declaration: Class::member` line per removed or renamed
   declaration (qualified identifier, one per line) to the tip commit message.
   The check names any it requires that are missing.
-- **Checking without the reference compiler:** the reference toolchain is
-  Visual C++ 7.1, which most contributors will not have. You can still
-  compile a header with a compatible 32-bit x86 ABI C++ compiler and assert its layout
-  (`static_assert`-style `typedef char check[sizeof(T) == 0x40 ? 1 : -1];`
-  and `offsetof`) before you open a pull request. The pull-request check then
-  compiles with the reference compiler. A member that no compiled function
-  reads is not checked by anything, so state its evidence.
+- **Checking locally with the reference compiler:** run
+  `python3 tools/local_check/setup_toolchain.py` once (auto-fetches and
+  SHA-256-verifies Visual C++ 7.1 from `Open-BFME/Open-BFME-1` and the support
+  tree from `Open-BFME/Open-BFME-2` outside your checkout), then run
+  `python3 tools/local_check/precheck.py --base upstream/main` before pushing
+  (Wine, WSL, or `--backend docker`; see [tools/README.md](tools/README.md)).
+  If your environment has neither Wine, WSL, nor Docker, you can still check
+  layout (`sizeof`/`offsetof`) with a 32-bit x86 ABI compiler and run
+  `tools/gates/gate.py` locally; keep at most 1–2 open PRs at a time. A member
+  that no compiled function reads is not checked by anything, so state its
+  evidence.
 - **Words you will meet:** *Boat* is the cloud service whose compiler-only
   machines build pull requests; *the farm* is the set of those machines;
   **BFME II / Boat** is the status the check posts on a pull request. A
@@ -107,30 +111,32 @@ list at the end of that page.
    `// FUNCTION:` line for it.
 4. Read its bytes in `baseline/game.dat` at the RVA, and its Zero Hour body at
    `zero_hour_file:zero_hour_line`.
-5. Claim the item before writing code: search upstream open PR descriptions with
-   `gh pr list -R Open-BFME/BFME2-Rebuild --state open --search "<RVA or file>"`,
-   then open a draft PR with your `Claim:` line or take an exclusive swarm
-   assignment.
+5. Check that the item is free before writing code: search upstream open PR
+   descriptions with
+   `gh pr list -R Open-BFME/BFME2-Rebuild --state open --search "<RVA or file>"`.
+   Do not open an empty Draft PR just to claim an item (Draft PRs still consume
+   GitHub Actions quota).
 6. Write the body directly below its `// FUNCTION:` line, against the shared
    headers. Where Zero Hour and the bytes differ, follow the bytes. Commit your
    change on top of current upstream `main` with a message that gives the
    evidence.
-7. Run the local source-rules check on the committed tree before pushing so you
-   never spend a compiler run on a G1-G8 failure:
+7. Run the local gate + VC++ 7.1 byte-match precheck on the committed tree before
+   pushing so you never spend a Boat run on a G1-G8, compile, or `PARTIAL`
+   failure (first run auto-fetches and verifies VC++ 7.1 outside Git):
 
    ```sh
-   python3 tools/gates/gate.py . <upstream-main-ref> HEAD --json /tmp/gate.json
+   git branch -f main upstream/main
+   python3 tools/local_check/precheck.py --base upstream/main
    ```
 
-   `gate.py` reads committed Git trees (not uncommitted working-tree files).
-   Fix every finding until it **exits 0 and `/tmp/gate.json` reports
-   `"status": "pass"`**. If you edited a header under `include/`, check syntax
-   and `sizeof`/`offsetof` with a compatible 32-bit x86 ABI compiler first, and
-   keep function bodies out of shared headers unless supported by retail
-   evidence (unowned inline definitions or constructors emit unexpected code in
-   every includer).
-8. Mark the pull request **Ready for review** with the claim line
-   (`Claim: src/path/File.cpp` for a file, `Claim: include/Draft/X.h` for a
+   `precheck.py` runs `tools/gates/gate.py` first and then compiles and judges
+   the affected translation units against `baseline/game.dat`. Fix every
+   finding until it exits `0` with `PASS (gained)` / `MATCH` and zero
+   regressions. (If your environment truly has neither Wine, WSL, nor Docker,
+   run `python3 tools/gates/gate.py . <upstream-main-ref> HEAD --json /tmp/gate.json`
+   until it exits `0` with `"status": "pass"`, and keep at most 1–2 open PRs.)
+8. Push to your fork and open a **Ready for review** pull request with the claim
+   line (`Claim: src/path/File.cpp` for a file, `Claim: include/Draft/X.h` for a
    Draft, `Claim: 0x00ABCDEF` for one function) and the evidence, for example:
 
    ```text

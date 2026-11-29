@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import backends  # noqa: E402
 import precheck  # noqa: E402
+import setup_toolchain  # noqa: E402
 import verify_toolchain as vt  # noqa: E402
 
 CL_SHA = "2ecf86a3edfd3deae498e08298e210e984537ce9e11759930561e43f40bd2515"
@@ -265,6 +266,12 @@ class BackendCommandTests(unittest.TestCase):
         self.assertIn("type=volume,source=bfme2-judge-state,target=/state", text)
         self.assertEqual(command[command.index("bfme2-local-check"):], ["bfme2-local-check", "--json", "abc",
                                                                        "src/a.cpp"])
+
+    def test_docker_command_mounts_vcruntime_when_configured(self):
+        cfg = {"roots": {"vc71": r"C:\VS2003", "vcruntime": r"C:\vs2003", "runner": r"D:\open-bfme-2"}}
+        command = backends.docker_judge_command("abc", ["src/a.cpp"], cfg, repo_root=r"C:\repo",
+                                                git_common_dir=r"C:\repo\.git")
+        self.assertIn(r"type=bind,source=C:\vs2003,target=/opt/vcruntime,readonly", " ".join(command))
 
     def test_docker_build_uses_tools_context(self):
         command = backends.docker_build_command(repo_root="/r")
@@ -541,6 +548,112 @@ class PlanTests(unittest.TestCase):
         write(self.repo / "docs/note.md", b"x\n")
         plan = precheck.plan_changes(self.repo, self.base, self.commit("head"))
         self.assertEqual((plan.changed, plan.affected), ([], []))
+
+
+class SetupToolchainTests(unittest.TestCase):
+    def test_default_cache_dir(self):
+        self.assertEqual(
+            setup_toolchain.default_cache_dir({"LOCALAPPDATA": r"C:\Users\me\AppData\Local"}, "nt"),
+            Path(r"C:\Users\me\AppData\Local") / "bfme2-rebuild" / "toolchain",
+        )
+        self.assertEqual(
+            setup_toolchain.default_cache_dir({}, "posix", home="/u/me"),
+            Path("/u/me/.cache/bfme2-rebuild/toolchain"),
+        )
+        self.assertEqual(
+            setup_toolchain.default_cache_dir({setup_toolchain.CACHE_ENV: "/custom/tc"}, "posix"),
+            Path("/custom/tc"),
+        )
+
+    def test_refuses_cache_inside_checkout(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            fake_repo = Path(scratch) / "repo"
+            fake_repo.mkdir()
+            with self.assertRaises(setup_toolchain.ToolchainSetupError):
+                setup_toolchain.setup(
+                    cache_dir=fake_repo / "tc",
+                    config_file=Path(scratch) / "cfg.json",
+                    repo_root=fake_repo,
+                    quiet=True,
+                )
+
+    def test_sparse_fetch_verifies_and_saves_config(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            cache = root / "cache"
+            config = root / "cfg" / "toolchain.json"
+            manifest = vt.parse_manifest(fake_manifest_text())
+            rev = "a" * 40
+            commands = []
+
+            def fake_run(argv, **kwargs):
+                commands.append(argv)
+                if "clone" in argv and "open-bfme-1" in argv[-1]:
+                    b1 = Path(argv[-1])
+                    vs = b1 / "inputs" / "toolchains" / "vs2003"
+                    vc = vs / "Program Files" / "Microsoft Visual Studio .NET 2003"
+                    for rel, data in FAKE_FILES.items():
+                        if rel.startswith("vc/"):
+                            write(vc / rel[len("vc/"):], data)
+                        elif rel.startswith("vcruntime/"):
+                            write(vs / rel[len("vcruntime/"):], data)
+                elif "checkout" in argv and "FETCH_HEAD" in argv:
+                    b2 = Path(argv[2])
+                    (b2 / "tools").mkdir(parents=True, exist_ok=True)
+                    (b2 / "vendor" / "stlport-4.6" / "stlport").mkdir(parents=True, exist_ok=True)
+                elif "rev-parse" in argv and "HEAD" in argv:
+                    return subprocess.CompletedProcess(argv, 0, rev + "\n", "")
+                return subprocess.CompletedProcess(argv, 0, "", "")
+
+            with mock.patch.object(vt, "load_manifest", return_value=manifest), \
+                    mock.patch.object(vt, "DXSDK_MANIFEST", root / "no-dxsdk.manifest"):
+                result = setup_toolchain.setup(
+                    cache_dir=cache,
+                    config_file=config,
+                    runner_rev=rev,
+                    build_demangler=False,
+                    run=fake_run,
+                    quiet=True,
+                )
+                self.assertTrue(result["ok"])
+                self.assertEqual(result["cl_sha256"], sha(b"cl"))
+                self.assertTrue(config.is_file())
+                data = vt.load_config(config)
+                self.assertEqual(data["cl_sha256"], sha(b"cl"))
+                self.assertTrue(any("core.autocrlf=false" in arg for cmd in commands for arg in cmd))
+                self.assertTrue(any(rev in cmd for cmd in commands))
+
+                # Second run reuses the verified sparse checkouts without re-cloning.
+                commands.clear()
+                result2 = setup_toolchain.setup(
+                    cache_dir=cache,
+                    config_file=config,
+                    runner_rev=rev,
+                    build_demangler=False,
+                    run=fake_run,
+                    quiet=True,
+                )
+                self.assertTrue(result2["ok"])
+                self.assertFalse(any("clone" in cmd for cmd in commands))
+
+    def test_load_toolchain_auto_setup_and_opt_out(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            missing_cfg = Path(scratch) / "toolchain.json"
+            with mock.patch.object(vt, "config_path", return_value=missing_cfg):
+                with self.assertRaises(precheck.SetupError):
+                    precheck.load_toolchain(None, auto_setup=False)
+
+                called = []
+
+                def fake_setup(*, config_file):
+                    called.append(config_file)
+                    raise setup_toolchain.ToolchainSetupError("offline")
+
+                with mock.patch.object(setup_toolchain, "setup", side_effect=fake_setup):
+                    with self.assertRaises(precheck.SetupError) as caught:
+                        precheck.load_toolchain(None, auto_setup=True)
+                    self.assertEqual(called, [missing_cfg])
+                    self.assertIn("setup_toolchain.py", str(caught.exception))
 
 
 if __name__ == "__main__":

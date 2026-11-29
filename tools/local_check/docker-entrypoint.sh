@@ -23,4 +23,8 @@ if [ ! -e "$BFME_JUDGE_WINEPREFIX/dosdevices/z:" ]; then
     WINEPREFIX="$BFME_JUDGE_WINEPREFIX" wineserver -w
 fi
 
+if [ -d /opt/vcruntime ]; then
+    export WINEPATH="Z:\\opt\\vcruntime${WINEPATH:+;$WINEPATH}"
+fi
+
 exec python3 /work/tools/judge/bin/judge.py "$@"

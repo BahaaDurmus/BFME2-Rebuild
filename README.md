@@ -30,17 +30,22 @@ Most of this code is written by AI coding agents, and yours are welcome. Paste t
 
 ```text
 Fork and clone https://github.com/Open-BFME/BFME2-Rebuild, then read AGENTS.md
-and docs/agents.md (see docs/swarm.md for multi-agent setups). Pick one small
-function from the worklist that has no open PR yet, write clean C++ matching
-baseline/game.dat, run tools/gates/gate.py locally until it passes, and open a
-ready-for-review pull request from your fork. Fix any measured code refusal
-from the report (three rounds at most), then tell me the PR link and what the
-checks said.
+and docs/agents.md (see docs/swarm.md for multi-agent setups). Run
+`python3 tools/local_check/setup_toolchain.py` once to fetch and verify the
+VC++ 7.1 toolchain automatically. Pick one small function from the worklist
+that has no open PR yet, write clean C++ matching baseline/game.dat, run
+`python3 tools/local_check/precheck.py --base upstream/main` until it passes
+with a byte-exact MATCH, and open a ready-for-review pull request from your
+fork. Fix any measured code refusal locally (three rounds at most), then tell
+me the PR link and what the checks said.
 ```
 
-There is no compiler to install: machines check every pull request. Prefer to
-work by hand? Start with the [contribution guide](CONTRIBUTING.md), the
-[worklist](worklist/README.md) and [five finished files](docs/reference-files.md).
+`tools/local_check/precheck.py` automatically fetches and verifies Visual C++ 7.1
+from `Open-BFME/Open-BFME-1` + `Open-BFME/Open-BFME-2` outside your checkout so
+you can verify exact byte matches locally before pushing (Docker, Wine, or WSL;
+hosted machines still perform final verification). Prefer to work by hand? Start
+with the [contribution guide](CONTRIBUTING.md), the [worklist](worklist/README.md)
+and [five finished files](docs/reference-files.md).
 
 <p align="center">
 <img src="docs/img/how-it-works.svg" width="880" alt="How it works: write a function in ordinary C++; machines build it with the 2003 compiler and compare it with the game byte for byte; it lands by itself in minutes">

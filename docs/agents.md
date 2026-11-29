@@ -5,21 +5,33 @@ agent reads by itself; this page is for you, and for the agent to read once.
 
 ## What an agent needs
 
-- `git`, and a way to open pull requests (the `gh` command is enough).
+- `git`, Python 3, and a way to open pull requests (the `gh` command is enough).
   On Windows, clone with `-c core.longpaths=true`: some reference paths are long.
 - `objdump` from binutils, to read the original program. Any disassembler
   that opens a 32-bit Windows program will do.
-- No compiler, no Wine and no copy of the game. The checks compile on the
-  project's machines and tell the agent what happened.
+- **Local VC++ 7.1 byte-match pre-check (strongly recommended):** Docker, or Wine on Linux/WSL.
+  You do **not** have to hunt down Visual Studio .NET 2003 manually — running
+  `python3 tools/local_check/setup_toolchain.py` (or running `precheck.py` directly)
+  automatically fetches and SHA-256-verifies the exact `cl.exe 13.10.3077` compiler from
+  `Open-BFME/Open-BFME-1` and the support tree from `Open-BFME/Open-BFME-2` into a per-user
+  cache outside this checkout (~10 seconds once per machine). Hosted Boat still decides final
+  merge approval, and restricted sandboxes without Wine/WSL/Docker can fall back to `gate.py`
+  for 1–2 PRs at a time.
 
 ## The loop
 
-1. **Pick one item.** A small function is the best first task: take a row of
+1. **Set up the local VC++ 7.1 toolchain once** (takes ~10 s; skipped automatically if already cached):
+
+   ```sh
+   python3 tools/local_check/setup_toolchain.py
+   ```
+
+2. **Pick one item.** A small function is the best first task: take a row of
    `worklist/unwritten_with_zero_hour_counterpart.tsv` with
    `ready_at_snapshot=yes`, `reference_kind=def`, `body_check=none-found` and
    a `size_bytes` under about 100. The newest lists are on the
    [`progress` branch](https://github.com/Open-BFME/BFME2-Rebuild/tree/progress).
-2. **Make sure it is free and claim it first.** Search upstream open pull
+3. **Make sure it is free** before writing code. Search upstream open pull
    request descriptions (claims live in bodies, not only titles):
 
    ```sh
@@ -27,10 +39,10 @@ agent reads by itself; this page is for you, and for the agent to read once.
    ```
 
    Search `src/` and `include/` for the address too, since the worklist can lag
-   `main`. Claim the item before implementing by opening a draft pull request
-   with your `Claim:` line (or taking an exclusive scope from a swarm
-   scheduler).
-3. **Read the original.** Each function has a `// FUNCTION:` line in the file
+   `main`. Do **not** open an empty Draft PR just to claim a row (Draft PRs still
+   consume GitHub Actions quota); coordinate via a swarm scheduler and open a
+   Ready fork PR only after passing locally.
+4. **Read the original.** Each function has a `// FUNCTION:` line in the file
    that owns it, giving its address (an RVA) and size. Add `0x400000` to the
    RVA and disassemble that range:
 
@@ -39,37 +51,34 @@ agent reads by itself; this page is for you, and for the agent to read once.
    objdump -d -M intel --start-address=0x9DA563 --stop-address=0x9DA5AE baseline/game.dat
    ```
 
-4. **Read the counterpart.** The worklist row names the matching Zero Hour
+5. **Read the counterpart.** The worklist row names the matching Zero Hour
    function under `reference/`. It is a guide to names, types and shape. Where
    it and the bytes disagree, the bytes are right.
-5. **Write the function** directly below its `// FUNCTION:` line, against the
+6. **Write the function** directly below its `// FUNCTION:` line, against the
    shared headers and real templates, in ordinary C++. Commit on top of current
-   upstream `main`.
-6. **Run the local source gate on the committed tree before pushing** so you
-   catch G1-G8 issues without spending a compiler run:
+   upstream `main` and keep local `main` updated (`git branch -f main upstream/main`).
+7. **Run the local gate + VC++ 7.1 byte-match precheck on the committed tree BEFORE pushing:**
 
    ```sh
-   python3 tools/gates/gate.py . <upstream-main-ref> HEAD --json /tmp/gate.json
+   python3 tools/local_check/precheck.py --base upstream/main
    ```
 
-   Fix every finding until `gate.py` **exits 0 and `/tmp/gate.json` reports
-   `"status": "pass"`**. If you edited a header under `include/`, check syntax
-   and layout (`sizeof`/`offsetof`) with a compatible 32-bit x86 ABI compiler
-   first, and keep function bodies out of shared headers unless supported by
-   retail evidence.
-7. **Mark the pull request Ready for review** with the claim and evidence in
+   `precheck.py` runs `tools/gates/gate.py` first, then compiles and compares every
+   affected translation unit with the exact VC++ 7.1 compiler (using `host` Wine,
+   `wsl`, or `--backend docker`; see [tools/README.md](../tools/README.md)).
+   **Fix every `GATE`, `COMPILE ERROR`, and `MISMATCH` / `PARTIAL` locally before pushing**
+   — iterate until `precheck.py` exits `0` with `PASS (gained)` / `MATCH`!
+   (If your environment truly has neither Wine, WSL, nor Docker, run
+   `python3 tools/gates/gate.py . upstream/main HEAD --json /tmp/gate.json` until
+   `"status": "pass"`, keep at most 1–2 open PRs at a time, and close failures after 3 rounds.)
+8. **Push to your fork and open a Ready pull request** with the claim and evidence in
    the [template](../.github/pull_request_template.md): `Claim: 0x005DA563` for
-   one function, `Claim: src/path/File.cpp` for a file. Draft pull requests can
-   run source rules, while **automatic Boat admission waits until the pull
-   request is marked Ready for review** (maintainer-started checks are
-   separate).
-8. **Read the exact statuses and fix.** Check **BFME II / Admission**,
-   **BFME II / Boat** (open **Details** for partial offsets and instruction
-   excerpts when available), and **BFME II / Landing**. Fix measured code
-   refusals and push (up to three rounds). Wait on automatic budget/infra
-   retries (eligible unmeasured runs retry up to twice before a maintainer
-   hold), and rebase on an explicit conflict. If it still does not match
-   cleanly after three measured rounds, record what you learned in
+   one function, `Claim: src/path/File.cpp` for a file, plus your local `precheck.py` result.
+9. **Read the exact statuses and fix.** Check **BFME II / Admission**,
+   **BFME II / Boat**, and **BFME II / Landing**. Fix any measured code refusal
+   locally with `precheck.py` and push (up to three rounds). Wait on automatic
+   budget/infra retries. Never leave failing PRs piling up: if it still does not
+   match cleanly after three measured rounds, record what you learned in
    [hard_rows.md](hard_rows.md), close the pull request, and take another item.
 
 When current source rules and Boat pass on a ready source-only pull request
@@ -105,9 +114,11 @@ failure blocks; a stale failure triggers re-measurement.)
 - **One logical item per PR:** G6 caps substantive edits at 3 source files
   (with the narrow Draft-promotion exception); staying within 1-8 `src/` paths
   and <= 8 affected TUs keeps your PR on the fast automatic lane.
-- **Pre-flight locally:** commit first, then run `tools/gates/gate.py` before
-  pushing; if you have Visual C++ 7.1 locally, use the local judge workflow in
-  [tools/README.md](../tools/README.md) (do not run
+- **Pre-flight locally with VC++ 7.1:** run `python3 tools/local_check/setup_toolchain.py`
+  once on the host (auto-fetches verified `cl.exe 13.10.3077` from `Open-BFME/Open-BFME-1`
+  and the support tree from `Open-BFME/Open-BFME-2` outside Git), then run
+  `python3 tools/local_check/precheck.py --base upstream/main` on every committed branch
+  until it exits `0` with `PASS (gained)` / `MATCH` before pushing (do not run
   `tools/compiler-image/build.sh` on a workstation).
 - **Prefer source-only first:** start with rows whose real headers already
   exist; only edit `include/` when a declaration is genuinely missing.
@@ -141,23 +152,26 @@ engine. Read AGENTS.md, docs/agents.md, CONTRIBUTING.md and one of the files
 listed in docs/reference-files.md.
 
 Task: write one unwritten function.
-1. From worklist/unwritten_with_zero_hour_counterpart.tsv choose a row with
+1. Run `python3 tools/local_check/setup_toolchain.py` once (auto-fetches and verifies
+   VC++ 7.1 from Open-BFME/Open-BFME-1 and the support tree from Open-BFME/Open-BFME-2
+   outside this checkout). Keep local `main` synced (`git branch -f main upstream/main`).
+2. From worklist/unwritten_with_zero_hour_counterpart.tsv choose a row with
    ready_at_snapshot=yes, reference_kind=def, body_check=none-found and
    size_bytes under 100. Check that no open pull request mentions its address
-   and that src/ and include/ hold no body for it.
-2. Disassemble it from baseline/game.dat (address = RVA + 0x400000) and read
+   and that src/ and include/ hold no body for it. Do not open an empty Draft PR.
+3. Disassemble it from baseline/game.dat (address = RVA + 0x400000) and read
    its Zero Hour counterpart under reference/.
-3. Claim the item before writing code (draft PR with "Claim: <address>" or
-   exclusive swarm assignment).
 4. Write the body below its FUNCTION line in the owning file (real types, no
-   casts to force a match, no inline assembly, no new files), commit your change
-   on current upstream main, and run
-   `python3 tools/gates/gate.py . <upstream-main-ref> HEAD --json /tmp/gate.json`
-   until it exits 0 with `"status": "pass"`.
-5. Mark the pull request Ready for review with the evidence in the template's
-   form (automatic Boat admission runs on ready PRs, not drafts).
-6. Read the Admission, Boat, and Landing statuses. Fix measured code refusals
-   and push, three rounds at most (wait on automatic budget/infra retries). If
-   it passes, it will land automatically. If not, record what you learned in
-   docs/hard_rows.md or an issue and close it.
+   casts to force a match, no inline assembly, no new files) and commit on
+   current upstream main.
+5. Run `python3 tools/local_check/precheck.py --base upstream/main` (gate +
+   real VC++ 7.1 byte-match check via Wine/WSL/Docker) and iterate locally until
+   it exits 0 with `PASS (gained)` / `MATCH` (only fall back to `gate.py`-only
+   if the sandbox truly has neither Wine, WSL, nor Docker, keeping <= 2 open PRs).
+6. Push to your fork and open a Ready pull request with `Claim: <address>` and
+   your local precheck + evidence summary.
+7. Read the Admission, Boat, and Landing statuses. Fix measured code refusals
+   locally and push, three rounds at most (wait on automatic budget/infra retries).
+   If it passes, it will land automatically. If not, record what you learned in
+   docs/hard_rows.md or an issue and close the PR.
 ```
