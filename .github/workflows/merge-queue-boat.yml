@@ -62,6 +62,7 @@ jobs:
         shell: bash
         env:
           BFME_MQ_MAIN_SHA: '${{ steps.main.outputs.sha }}'
+          BFME_MQ_SHARD_SIZE: "${{ vars.BFME_MQ_SHARD_SIZE || '4' }}"
         run: |
           set -Eeuo pipefail
           env -i PATH=/usr/bin:/bin HOME="$HOME" LANG=C LC_ALL=C TMPDIR="$RUNNER_TEMP" \
@@ -69,6 +70,7 @@ jobs:
             GITHUB_OUTPUT="$GITHUB_OUTPUT" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
             GITHUB_REPOSITORY_ID="$GITHUB_REPOSITORY_ID" GITHUB_REF="$GITHUB_REF" \
             GITHUB_SHA="$GITHUB_SHA" BFME_MQ_MAIN_SHA="$BFME_MQ_MAIN_SHA" \
+            BFME_MQ_SHARD_SIZE="${BFME_MQ_SHARD_SIZE:-}" \
             BFME_PR_RUNNER="${BFME_PR_RUNNER:-}" \
             python3 -B ci/managed-check/merge_queue_plan.py "$RUNNER_TEMP/bfme-mq-plans"
       - name: Upload merge group plans
@@ -162,7 +164,17 @@ jobs:
             test "$got" = 'public: int __thiscall X::f(void)'
           )
           cd /opt/boat-compiler
-          sudo -n sha256sum -c --quiet input.sha256 runtime-files.sha256
+          if [ -r input.sha256 ] && [ -r runtime-files.sha256 ] && [ -r rootfs.sqsh ] && [ -r prefix.sqsh ] \
+            && [ "$(wc -l < runtime-files.sha256)" -eq 2 ] \
+            && grep -q '  rootfs\.sqsh$' runtime-files.sha256 \
+            && grep -q '  prefix\.sqsh$' runtime-files.sha256; then
+            sha256sum -c --quiet input.sha256 & p1=$!
+            grep '  rootfs\.sqsh$' runtime-files.sha256 | sha256sum -c --quiet & p2=$!
+            grep '  prefix\.sqsh$' runtime-files.sha256 | sha256sum -c --quiet & p3=$!
+            wait "$p1"; wait "$p2"; wait "$p3"
+          else
+            sudo -n sha256sum -c --quiet input.sha256 runtime-files.sha256
+          fi
           sudo -n systemd-tmpfiles --create /etc/tmpfiles.d/boat-compiler.conf
       - name: Restore trusted base object cache
         continue-on-error: true

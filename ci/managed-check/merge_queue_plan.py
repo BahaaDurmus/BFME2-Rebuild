@@ -217,7 +217,21 @@ def plan_merge_group(out_dir, *, env=None, repo_dir=None, remote=None):
                     return _refuse(out_dir, env, base_sha, head_sha, head_tree, label, total_tus=len(affected_tus))
 
         cur_policy = policy()
-        chunks = [affected_tus[i:i + SHARD_SIZE] for i in range(0, len(affected_tus), SHARD_SIZE)]
+        raw_shard_size = (env.get("BFME_MQ_SHARD_SIZE") or "").strip()
+        if raw_shard_size.isdigit() and 1 <= int(raw_shard_size) <= SHARD_SIZE:
+            target = int(raw_shard_size)
+            n_tus = len(affected_tus)
+            count = max(1, (n_tus + target - 1) // target)
+            if count > 16:
+                count = max(16, (n_tus + SHARD_SIZE - 1) // SHARD_SIZE)
+            base_n, rem = divmod(n_tus, count)
+            chunks, pos = [], 0
+            for idx in range(count):
+                step = base_n + (1 if idx < rem else 0)
+                chunks.append(affected_tus[pos:pos + step])
+                pos += step
+        else:
+            chunks = [affected_tus[i:i + SHARD_SIZE] for i in range(0, len(affected_tus), SHARD_SIZE)]
         shard_ids = list(range(len(chunks)))
         shard_plans = {}
         for idx, shard_tus in enumerate(chunks):

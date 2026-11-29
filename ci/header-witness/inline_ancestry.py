@@ -29,10 +29,16 @@ Anything else sets complete to false, which makes the selector hold. Tables are 
 objects (compiled_table_owners.bind_inventory_side).
 """
 from collections import defaultdict
+import gzip
 import hashlib
 import json
+import multiprocessing
+import os
+from pathlib import Path
 import re
 import subprocess
+import time
+import zlib
 
 from h5_witness import _mask
 
@@ -45,6 +51,74 @@ MEMBER_DEF = re.compile(r"(" + QUALIFIED + r")\s*::\s*(~?\s*[A-Za-z_]\w*|operato
 DIRECTIVE = re.compile(r"^[ \t]*#.*(?:\\\n.*)*", re.M)
 MAX_FILES = 40_000
 _SCANNED = {}
+_DISK_CACHE_VERSION = 1
+_MAX_DISK_CACHE_BYTES = 128 * 1024**2
+
+
+def _scanner_digest():
+    here = Path(__file__).resolve().parent
+    h = hashlib.sha256()
+    for fname in ("inline_ancestry.py", "h5_witness.py"):
+        h.update((here / fname).read_bytes())
+    return h.hexdigest()
+
+
+_SCANNER_DIGEST = _scanner_digest()
+
+
+def _disk_cache_path():
+    raw = os.environ.get("BFME_BASE_CACHE", "").strip()
+    if not raw:
+        return None
+    return Path(raw) / f"inline-scan-{_SCANNER_DIGEST[:16]}.json.gz"
+
+
+def _load_disk_cache():
+    path = _disk_cache_path()
+    if path is None or not path.is_file():
+        return {}
+    try:
+        with gzip.open(path, "rb") as stream:
+            data = stream.read(_MAX_DISK_CACHE_BYTES + 1)
+        if len(data) > _MAX_DISK_CACHE_BYTES:
+            return {}
+        doc = json.loads(data.decode("utf-8"))
+        if (not isinstance(doc, dict) or doc.get("version") != _DISK_CACHE_VERSION
+                or doc.get("scanner") != _SCANNER_DIGEST or not isinstance(doc.get("entries"), dict)):
+            return {}
+        try:
+            os.utime(path, None)
+        except OSError:
+            pass
+        return doc["entries"]
+    except (OSError, ValueError, TypeError, EOFError, zlib.error):
+        return {}
+
+
+def _save_disk_cache(entries):
+    path = _disk_cache_path()
+    if path is None:
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(
+            {"version": _DISK_CACHE_VERSION, "scanner": _SCANNER_DIGEST, "entries": entries},
+            separators=(",", ":"),
+        ).encode("utf-8")
+        if len(payload) > _MAX_DISK_CACHE_BYTES:
+            return
+        tmp = path.with_suffix(f".tmp.{os.getpid()}")
+        with gzip.open(tmp, "wb", compresslevel=3) as stream:
+            stream.write(payload)
+        os.replace(tmp, path)
+        (path.parent / ".updated").write_text(f"{int(time.time())}\n")
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def _scan_worker(item):
+    path, data = item
+    return path, hashlib.sha256(data).hexdigest(), scan(path, data)
 
 
 class Unreadable(Exception):
@@ -269,11 +343,41 @@ def records(files):
     occurrences, defs, residuals, problems = defaultdict(list), [], {}, {}
     aliases, using, hidden_bases, macros = {}, {}, set(), {}
     makers, calls = set(), defaultdict(set)
-    for path in sorted(files):
-        key = (path, hashlib.sha256(files[path]).digest())
-        found = _SCANNED.get(key)
-        if found is None:
-            found = _SCANNED[key] = scan(path, files[path])        # both trees share all unchanged files
+    sorted_paths = sorted(files)
+    digests = {path: hashlib.sha256(files[path]).digest() for path in sorted_paths}
+    disk = None
+    missing = []
+    for path in sorted_paths:
+        key = (path, digests[path])
+        if key in _SCANNED:
+            continue
+        if disk is None:
+            disk = _load_disk_cache()
+        cached = disk.get(path)
+        if (isinstance(cached, list) and len(cached) == 2
+                and cached[0] == digests[path].hex() and isinstance(cached[1], dict)):
+            _SCANNED[key] = cached[1]
+            continue
+        missing.append((path, files[path]))
+    if missing:
+        workers = min(len(missing), os.cpu_count() or 1, 4)
+        if os.name == "posix" and len(missing) >= 64 and workers > 1:
+            ctx = multiprocessing.get_context("fork")
+            with ctx.Pool(processes=workers) as pool:
+                scanned_missing = pool.map(_scan_worker, missing, chunksize=32)
+        else:
+            scanned_missing = [_scan_worker(item) for item in missing]
+        disk_path = _disk_cache_path()
+        should_save = disk_path is not None and (len(missing) >= 16 or not disk_path.is_file())
+        updated_disk = dict(disk) if should_save else None
+        for path, hex_digest, found in scanned_missing:
+            _SCANNED[(path, digests[path])] = found
+            if updated_disk is not None:
+                updated_disk[path] = [hex_digest, found]
+        if updated_disk is not None:
+            _save_disk_cache(updated_disk)
+    for path in sorted_paths:
+        found = _SCANNED[(path, digests[path])]
         residuals[path] = found["residual"]
         using[path] = found["using"]
         aliases.update(found["aliases"])

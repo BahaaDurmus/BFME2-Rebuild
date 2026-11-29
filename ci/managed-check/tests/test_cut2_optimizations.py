@@ -483,5 +483,141 @@ class ConfigAndLedgerMemoTests(unittest.TestCase):
                 self.assertIsNot(l3, l1)
 
 
+class Wave2SpeedTests(unittest.TestCase):
+    def test_inline_ancestry_disk_cache_roundtrip_and_invalidation(self):
+        import os
+        witness_root = Path(__file__).resolve().parents[2] / "header-witness"
+        if str(witness_root) not in sys.path:
+            sys.path.insert(0, str(witness_root))
+        import inline_ancestry
+
+        files = {
+            "include/a.h": b"class Base { public: virtual void f(); };\nclass Sub : public Base {};\n",
+            "src/a.cpp": b'#include "a.h"\nvoid Base::f() {}\n',
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = Path(tmp) / "cache"
+            with mock.patch.dict(os.environ, {"BFME_BASE_CACHE": str(cache_dir)}):
+                inline_ancestry._SCANNED.clear()
+                first = inline_ancestry.records(files)
+                cache_file = inline_ancestry._disk_cache_path()
+                self.assertIsNotNone(cache_file)
+                self.assertTrue(cache_file.is_file())
+                self.assertTrue((cache_dir / ".updated").is_file())
+
+                # Cold memory + warm disk hits cache without invoking scan().
+                inline_ancestry._SCANNED.clear()
+                with mock.patch.object(inline_ancestry, "scan", side_effect=AssertionError("should hit disk cache")):
+                    second = inline_ancestry.records(files)
+                self.assertEqual(first, second)
+
+                # Mutated file invalidates its entry and still produces exact result.
+                mutated = dict(files, **{"include/a.h": b"class Base { public: virtual void f(); virtual void g(); };\nclass Sub : public Base {};\n"})
+                inline_ancestry._SCANNED.clear()
+                third = inline_ancestry.records(mutated)
+                self.assertNotEqual(third[0]["Base"], first[0]["Base"])
+
+                # Corrupt cache fails closed and rebuilds cleanly.
+                cache_file.write_bytes(b"not-gzip")
+                inline_ancestry._SCANNED.clear()
+                fourth = inline_ancestry.records(files)
+                self.assertEqual(first, fourth)
+
+    def test_judge_tus_parallel_matches_sequential(self):
+        class FakeJudge:
+            def judge_tu(self, job, tu, ledger):
+                return {"tu": tu, "job": str(job), "ledger": ledger[tu]}
+
+        tus = ["src/a.cpp", "src/b.cpp", "src/c.cpp"]
+        ledger = {tu: i for i, tu in enumerate(tus)}
+        job = Path("/tmp/job")
+        got = compare.judge_tus_parallel(FakeJudge(), job, tus, ledger)
+        want = {tu: {"tu": tu, "job": str(job), "ledger": ledger[tu]} for tu in tus}
+        self.assertEqual(got, want)
+
+    def test_owners_for_reuses_verified_map_and_falls_back(self):
+        import json as _json
+        from types import SimpleNamespace
+        from finished_index import Owners
+
+        doc = {
+            "objects": [{"object_id": "o1", "tu": "src/a.cpp"}],
+            "rows": [
+                {"rva": "0x00401000", "role": "owned", "object": "o1", "name": "?f@A@@QAEXXZ", "size": 16},
+                {"rva": "0x00401020", "role": "comdat", "object": "o1", "name": "?g@A@@QAEXXZ", "size": 8},
+            ],
+        }
+        raw = _json.dumps(doc).encode("utf-8")
+
+        class FakeGit:
+            path = Path("/tmp/repo.git")
+            def __init__(self, main_sha):
+                self.main_sha = main_sha
+                self.calls = 0
+            def rev(self, ref):
+                return self.main_sha
+            def value(self, *args):
+                self.calls += 1
+                return str(len(raw))
+            def run(self, *args, **kwargs):
+                self.calls += 1
+                return SimpleNamespace(stdout=raw)
+
+        base = "a" * 40
+        git_hit = FakeGit(base)
+        judge = SimpleNamespace(MAP=doc, BARE=git_hit.path)
+        fast = compare._owners_for(git_hit, judge, base)
+        self.assertEqual(git_hit.calls, 0)
+
+        git_ref = FakeGit(base)
+        ref = Owners(git_ref, base)
+        self.assertEqual(fast.functions, ref.functions)
+        self.assertEqual(fast.metadata, ref.metadata)
+
+        # Mismatched main ref must fall back to git.
+        git_miss = FakeGit("b" * 40)
+        fallback = compare._owners_for(git_miss, judge, base)
+        self.assertGreater(git_miss.calls, 0)
+        self.assertEqual(fallback.functions, ref.functions)
+
+    def test_lazy_real_headers_matches_eager_and_skips_unreferenced_headers(self):
+        import io
+        import tarfile
+        from types import SimpleNamespace
+        from finished_index import RealHeaders
+        from header_definitions import global_class_defs
+
+        buf = io.BytesIO()
+        files = {
+            "src/Game/Foo.cpp": b'#include "Used.h"\nint x;\n',
+            "include/Used.h": b"class Foo { int a; };\n",
+            "include/Unused.h": b"class Unused { int b; };\n",
+        }
+        with tarfile.open(fileobj=buf, mode="w") as tf:
+            for name, content in files.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(content)
+                tf.addfile(info, io.BytesIO(content))
+        archive_bytes = buf.getvalue()
+
+        class FakeGit:
+            def run(self, *args, **kwargs):
+                return SimpleNamespace(stdout=archive_bytes)
+
+        parsed = []
+        def tracking_defs(text):
+            parsed.append(text)
+            return global_class_defs(text)
+
+        eager = RealHeaders(FakeGit(), "tree", global_class_defs)
+        lazy = compare._LazyRealHeaders(FakeGit(), "tree", tracking_defs, {})
+        self.assertEqual(parsed, [])
+        for name in ("?bar@Foo@@QAEXXZ", "?bar@Unused@@QAEXXZ", "?freeFn@@YAXXZ"):
+            self.assertEqual(lazy.ready("src/Game/Foo.cpp", name), eager.ready("src/Game/Foo.cpp", name))
+        # Only Used.h was parsed; Unused.h was never parsed.
+        self.assertEqual(len(parsed), 1)
+        self.assertIn("class Foo", parsed[0])
+
+
 if __name__ == "__main__":
     unittest.main()

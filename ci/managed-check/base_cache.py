@@ -341,8 +341,12 @@ def finish_base_cache(git, judge, plan, tools, job, cache_root, sources, hashes,
             started = time.monotonic()
             try:
                 ledger = judge.ledger(job)
-                for tu in plan["request_paths"]:
-                    if tu in unjudged:
+                ordered_unjudged = [tu for tu in plan["request_paths"] if tu in unjudged]
+                if len(ordered_unjudged) >= 2 and os.name == "posix":
+                    import compare as _compare
+                    results.update(_compare.judge_tus_parallel(judge, job, ordered_unjudged, ledger))
+                else:
+                    for tu in ordered_unjudged:
                         results[tu] = judge.judge_tu(job, tu, ledger)
             finally:
                 compare_s += time.monotonic() - started

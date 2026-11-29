@@ -158,6 +158,25 @@ class MergeQueuePlanTests(unittest.TestCase):
                 all_tus.extend(plan["request_paths"])
             self.assertEqual(sorted(all_tus), [f"src/Unit{i}.cpp" for i in range(10)])
 
+    def test_balanced_mq_shard_size_env_splits_11_tus_evenly(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            base_files = {"include/Common.h": "int common_val();\n"}
+            for i in range(11):
+                base_files[f"src/Unit{i:02d}.cpp"] = f'#include "Common.h"\nint f{i}() {{ return {i}; }}\n'
+                base_files[f"expected/Unit{i:02d}.cpp.json"] = "{}\n"
+            work, remote, base_sha = make_repo(root, base_files)
+            head_sha = commit_queue(work, remote, {"include/Common.h": "int common_val(); // updated\n"})
+            checkout = root / "checkout"
+            run_git(root, "clone", "-q", "--depth=1", f"file://{remote.as_posix()}", str(checkout))
+            out = root / "plans"
+            env = mq_env(root, base_sha, head_sha)
+            env["BFME_MQ_SHARD_SIZE"] = "4"
+            manifest = mq_plan.plan_merge_group(out, env=env, repo_dir=checkout, remote=str(remote))
+            self.assertEqual(manifest["shards"], [0, 1, 2])
+            counts = [len(common.read(out / f"shard-{i}/plan.json")["request_paths"]) for i in range(3)]
+            self.assertEqual(counts, [4, 4, 3])
+
     def test_noop_when_header_affects_zero_tus(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
