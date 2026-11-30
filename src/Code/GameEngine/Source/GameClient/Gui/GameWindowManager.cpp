@@ -657,6 +657,80 @@ void GameWindowManager::winSetLoneWindow(GameWindow *window)
 // FUNCTION: BFME2 0x002C15DD size=76 name=?gogoGadgetProgressBar@TabWindowManagerView@@QAEPAVGameWindow@@PAVGadgetCreateView@@PAVGameFont@@_N@Z evidence=N:ledger
 
 // FUNCTION: BFME2 0x002C1629 size=323 name=?getWindowUnderCursor@CursorManagerView@@QAEPAVRva003141BCWindowView@@HH_N@Z evidence=N:ledger
+GameWindow *GameWindowManager::getWindowUnderCursor(int x, int y, bool ignoreEnabled)
+{
+	if (m_mouseCaptor)
+		return m_mouseCaptor->winPointInChild(x, y, ignoreEnabled);
+
+	if (m_grabWindow)
+		return m_grabWindow->winPointInChild(x, y, ignoreEnabled);
+
+	if (m_modalHead && m_modalHead->window)
+		return m_modalHead->window->winPointInChild(x, y, ignoreEnabled);
+
+	GameWindow *window;
+
+	// Windows above the others (0x20) first; 8 is enabled.
+	for (window = m_windowList; window; window = window->m_next)
+	{
+		if ((window->m_status & 0x20) && !(window->m_status & WIN_STATUS_HIDDEN) &&
+			x >= window->m_regionLoX && x <= window->m_regionHiX &&
+			y >= window->m_regionLoY && y <= window->m_regionHiY)
+		{
+			if ((window->m_status & 8) || ignoreEnabled)
+			{
+				window = window->winPointInChild(x, y, ignoreEnabled);
+				break;
+			}
+		}
+	}
+
+	// Then the windows that are neither above, below (0x40) nor hidden.
+	if (window == NULL)
+	{
+		for (window = m_windowList; window; window = window->m_next)
+		{
+			if (!(window->m_status & (0x20 | 0x40 | WIN_STATUS_HIDDEN)) &&
+				x >= window->m_regionLoX && x <= window->m_regionHiX &&
+				y >= window->m_regionLoY && y <= window->m_regionHiY)
+			{
+				if ((window->m_status & 8) || ignoreEnabled)
+				{
+					window = window->winPointInChild(x, y, ignoreEnabled);
+					break;
+				}
+			}
+		}
+	}
+
+	// Then the ones below.
+	if (window == NULL)
+	{
+		for (window = m_windowList; window; window = window->m_next)
+		{
+			if ((window->m_status & 0x40) && !(window->m_status & WIN_STATUS_HIDDEN) &&
+				x >= window->m_regionLoX && x <= window->m_regionHiX &&
+				y >= window->m_regionLoY && y <= window->m_regionHiY)
+			{
+				if ((window->m_status & 8) || ignoreEnabled)
+				{
+					window = window->winPointInChild(x, y, ignoreEnabled);
+					break;
+				}
+			}
+		}
+	}
+
+	if (window)
+	{
+		if (window->m_status & 0x200)	// takes no input
+			window = NULL;
+		else if (ignoreEnabled && !(window->m_status & 8))
+			window = NULL;
+	}
+
+	return window;
+}
 
 // FUNCTION: BFME2 0x002C176C size=11 name=?rva002C176C@@YAIII@Z evidence=?:placeholder
 unsigned int testGrab(unsigned int, unsigned int message)
