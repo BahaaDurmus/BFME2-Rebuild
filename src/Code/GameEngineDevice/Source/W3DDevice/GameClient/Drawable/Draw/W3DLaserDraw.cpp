@@ -13,6 +13,8 @@
 #include "Common/Xfer.h"
 #include "GameClient/W3DLaserDraw.h"
 #include "GameClient/W3DLaserDrawModuleData.h"
+#include "Common/OrnamentData.h"
+#include <new>
 // FUNCTION: BFME2 0x000C928F size=17 name=?buildFieldParse@W3DLaserDrawModuleData@@SAXAAVMultiIniFieldParse@@@Z evidence=N:ledger tier=B hypothesis:name:Z
 // Field table of W3DLaserDrawModuleData (retail 0x007CB840).
 static const FieldParse LaserDrawModuleFieldParse[] =
@@ -70,6 +72,26 @@ Real W3DLaserDraw::getLaserTemplateWidth() const
 // FUNCTION: BFME2 0x000C9A51 size=30 name=?rva000C9A51@Rva000C9A51@@QAEXXZ evidence=?:placeholder tier=B hypothesis:cohesion
 
 // FUNCTION: BFME2 0x000C9A6F size=120 name=??0W3DLaserDrawModuleData@@QAE@XZ evidence=N:ledger tier=B hypothesis:cohesion
+W3DLaserDrawModuleData::W3DLaserDrawModuleData()
+	: InnerColor(-1), OuterColor(-1), Textures(_STL::allocator<AsciiString>())
+{
+	OrnamentData &envelope = *new (Envelope) OrnamentData;
+	envelope.init();
+	InnerBeamWidth = 0.0f;
+	OuterBeamWidth = 1.0f;
+	NumBeams = 1;
+	MaxIntensityLifetime = 0;
+	FadeLifetime = 0;
+	ScrollRate = 0.0f;
+	Tile = false;
+	Segments = 1;
+	ArcHeight = 0.0f;
+	SegmentOverlapRatio = 0.0f;
+	TilingScalar = 1.0f;
+	FanWidth = 0.0f;
+	envelope.m_unk0x0C = 0;
+	envelope.m_state = 0;
+}
 
 // FUNCTION: BFME2 0x000C9AE7 size=54 name=??1W3DLaserDrawModuleData@@UAE@XZ evidence=N:ledger tier=B hypothesis:cohesion
 W3DLaserDrawModuleData::~W3DLaserDrawModuleData()
