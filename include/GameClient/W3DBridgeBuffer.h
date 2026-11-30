@@ -73,6 +73,7 @@ public:
 	void init(Vector3 fromLoc, Vector3 toLoc, AsciiString name);
 	Bool cullBridge(CameraClass *camera);
 	void clearBridge(void);
+	void setEnabled(Bool enabled) { m_enabled = enabled; }
 };
 
 /// Draw buffer for the bridges.
