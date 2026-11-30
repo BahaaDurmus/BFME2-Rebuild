@@ -104,3 +104,33 @@ void CaveSystem::registerNewCave(Int theIndex)
 }
 
 // FUNCTION: BFME2 0x00427738 size=216 name=?DoXfer@CaveSystem@@UAEXPAVXfer@@@Z evidence=N:ledger
+void CaveSystem::xfer(Xfer *xfer)
+{
+	xfer->Version1();
+
+	UnsignedShort count = m_tunnelTrackerVector.size();
+	*xfer == count;
+
+	TunnelTracker *tracker;
+	if (xfer->IsStoring())
+	{
+		for (std::vector<TunnelTracker *>::iterator it = m_tunnelTrackerVector.begin(); it != m_tunnelTrackerVector.end(); ++it)
+		{
+			tracker = *it;
+			*xfer == *tracker;
+		}
+	}
+	else
+	{
+		// Loading rebuilds the list, so it has to start empty.
+		if (!m_tunnelTrackerVector.empty())
+			throw XferException(5, 0);
+
+		for (UnsignedShort i = 0; i < count; ++i)
+		{
+			tracker = new TunnelTracker;
+			*xfer == *tracker;
+			m_tunnelTrackerVector.push_back(tracker);
+		}
+	}
+}
