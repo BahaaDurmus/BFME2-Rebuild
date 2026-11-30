@@ -96,6 +96,13 @@ void GameClient::removeFromRayEffects(Drawable *draw)
 // FUNCTION: BFME2 0x00238F5C size=29 name=?allocateShadows@GameClient@@UAEXXZ evidence=N:ledger
 
 // FUNCTION: BFME2 0x00238F79 size=24 name=?shouldSaveDrawable@@YA_NPBVDrawable@@@Z evidence=N:ledger
+static Bool shouldSaveDrawable(const Drawable *draw)
+{
+	enum { DRAWABLE_STATUS_NO_SAVE = 0x10 };
+	if ((draw->getStatusBits() & DRAWABLE_STATUS_NO_SAVE) != 0 && draw->getObject() == NULL)
+		return FALSE;
+	return TRUE;
+}
 
 // FUNCTION: BFME2 0x00238F91 size=47 name=?rva00238F91@Rva00238E1B@@QAEXHHH@Z evidence=?:placeholder
 
