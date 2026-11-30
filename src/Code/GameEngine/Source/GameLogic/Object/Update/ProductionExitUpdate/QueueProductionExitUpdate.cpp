@@ -9,8 +9,14 @@
 #include "GameLogic/Module/QueueProductionExitUpdateModuleData.h"
 #include "Common/Thing.h"
 #include "Common/NameKeyGenerator.h"
+#include "Common/Player.h"
 #include "Common/Xfer.h"
+#include "GameLogic/GameLogic.h"
+#include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/ContainModule.h"
+#include "GameLogic/Module/HordeContainInterface.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/SkirmishAI/SkirmishAIManager.h"
 
 // Retail 0x004A0403: the rally point an object override asks for, or null.
 Object *bfmeQueryRallyOverride(Object *object, const Coord3D *position);
@@ -154,6 +160,75 @@ void QueueProductionExitUpdate::setRallyPoint(const Coord3D *position)
 }
 
 // FUNCTION: BFME2 0x004A0547 size=297 name=?notifyProductionBurstFinished@QueueProductionExitUpdate@@QAEXXZ evidence=N:ledger tier=B hypothesis:cohesion
+void QueueProductionExitUpdate::notifyProductionBurstFinished()
+{
+	Object *produced = TheGameLogic->findObjectByID(m_unk0x40);
+	if (!produced)
+		return;
+
+	m_unk0x40 = INVALID_ID;
+	HordeContainInterface *horde = produced->getContain()->getHordeContainInterface();
+	if (!horde)
+	{
+		produced->setStatus(OBJECT_STATUS_UNSELECTABLE, false);
+		produced->setStatus(OBJECT_STATUS_UNDER_CONSTRUCTION, false);
+		return;
+	}
+
+	const QueueProductionExitUpdateModuleData *data = static_cast<const QueueProductionExitUpdateModuleData *>(m_moduleData);
+	if (data)
+	{
+		Player *player = getObject()->getControllingPlayer();
+		if (((!player || player->m_playerType != PLAYER_HUMAN) && !TheSkirmishAIManager->rva002A8AB1(player))
+			|| data->m_useReturnToFormation)
+			horde->returnToFormation(false);
+	}
+
+	produced->setStatus(OBJECT_STATUS_UNSELECTABLE, false);
+	produced->setStatus(OBJECT_STATUS_UNDER_CONSTRUCTION, false);
+	if (m_hasRallyPoint)
+	{
+		Coord3D rally = *getRallyPoint();
+		Object *producer = getObject();
+		Object *target = bfmeQueryRallyOverride(producer, &rally);
+		if (target)
+		{
+			produced->setStatus(OBJECT_STATUS_MARCH_OF_DEATH, true);
+			produced->setStatus(OBJECT_STATUS_UNSELECTABLE, true);
+			produced->rva00346C53(OBJECT_STATUS_UNSELECTABLE, true);
+			produced->getAIUpdateInterface()->rva0036EBB8(target, CMD_FROM_AI);
+		}
+		else
+		{
+			horde->rva00468C60(&rally);
+		}
+	}
+}
+
+void QueueProductionExitUpdate::exitObjectByBudding(Object *newObject, Object *budHost)
+{
+	if (budHost)
+	{
+		Real orientation = budHost->getOrientation();
+		const Int layer = budHost->rva0028B511();
+		newObject->setPosition(budHost->getPosition());
+		newObject->setOrientation(orientation);
+		newObject->setLayer(static_cast<PathfindLayerEnum>(layer));
+	}
+	else
+	{
+		newObject->setPosition(getObject()->getPosition());
+		newObject->setOrientation(getObject()->getOrientation());
+	}
+
+	AIUpdateInterface *ai = newObject->getAIUpdateInterface();
+	if (ai)
+		ai->aiMoveToPosition(newObject->getPosition(), CMD_FROM_AI);
+
+	const QueueProductionExitUpdateModuleData *data = static_cast<const QueueProductionExitUpdateModuleData *>(m_moduleData);
+	m_currentDelay = data->m_exitDelay;
+	if (m_currentBurstCount)
+		--m_currentBurstCount;
+}
 
 // FUNCTION: BFME2 0x004A0709 size=1285 name=?exitObjectViaDoor@QueueProductionExitUpdate@@UAEXPAVObject@@W4ExitDoorType@@@Z evidence=N:ledger tier=B hypothesis:cohesion
-
