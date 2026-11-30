@@ -8,6 +8,7 @@
 #include "GameLogic/Module/AIGateUpdateModuleData.h"
 #include "GameLogic/Module/AIGateUpdate.h"
 #include "Common/NameKeyGenerator.h"
+#include "Common/Xfer.h"
 
 // The table retail passes to MultiIniFieldParse::add (VA 0x00C564D4), read back
 // entry by entry from the image.
@@ -53,6 +54,24 @@ void AIGateUpdateModuleData::buildFieldParse(MultiIniFieldParse &parse)
 // FUNCTION: BFME2 0x004B0942 size=26 name=?getOpener@AIGateUpdate@@QAEPAVGateOpener@@XZ evidence=N:ledger
 
 // FUNCTION: BFME2 0x004B095C size=139 name=?xfer@AIGateUpdate@@MAEXPAVXfer@@@Z evidence=N:ledger
+void AIGateUpdate::xfer(Xfer *xfer)
+{
+	Xfer::Version version(1, 2);
+	*xfer == version;
+	UpdateModule::xfer(xfer);
+	*xfer == m_unk0x31;
+	*xfer == m_unk0x28;
+	*xfer == m_unk0x2C;
+	*xfer == m_unk0x30;
+	*xfer == m_unk0x24;
+	if (xfer->IsLoading())
+		m_unk0x30 = false;
+	if (version.m_minimum >= 2)
+	{
+		static Int s_legacyField = 0;
+		*xfer == s_legacyField;
+	}
+}
 
 
 // FUNCTION: BFME2 0x004B09E7 size=61 name=?triggerCallback@AIGateUpdate@@SAXPAVObject@@PAV1@_N@Z evidence=N:ledger tier=B hypothesis:mm1-held-object-encloses-unk-file
