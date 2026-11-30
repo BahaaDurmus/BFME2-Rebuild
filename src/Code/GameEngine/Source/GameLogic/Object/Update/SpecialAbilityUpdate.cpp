@@ -53,6 +53,7 @@
 #include "GameLogic/PartitionFilterAcceptByKindOf.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/PartitionFilterLineOfSight.h"
+#include "GameLogic/Module/Rva00373EC6.h"
 
 extern KindOfMaskType KINDOFMASK_NONE;	// 0x00DFEFA4
 
@@ -75,6 +76,10 @@ SpecialPowerModuleInterface *SpecialAbilityUpdate::rva0044E633()
 // FUNCTION: BFME2 0x0044E689 size=30 name=?rva0044E689@SpecialAbilityUpdate@@QAE_NXZ evidence=P:provisional (wb-file) tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x0044E6A7 size=7 name=?get@SpecialAbilityUpdate@@QBEMXZ evidence=P:provisional (wb-file) tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x0044E6AE size=10 name=?rva0044E6AE@GiveUpgradeUpdate@@QAEXXZ evidence=S:strong (vtable-slot|wb-file) tier=B hypothesis:mm1-held-object-same-path
+void SpecialAbilityUpdate::rva0044E6AE()
+{
+	onExit(false, true);
+}
 // FUNCTION: BFME2 0x0044E6B8 size=21 name=?rva0044E6B8@Object@@QBEMPBV1@@Z evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x0044E6CD size=218 name=?iniParseAnimAndDuration@INI@@SAXPAV1@PAX1PBX@Z evidence=N:ledger tier=B hypothesis:mm1-held-object-same-path
 void INI::iniParseAnimAndDuration(INI *ini, void *instance, void *store, const void *userData)
@@ -93,6 +98,35 @@ void INI::iniParseAnimAndDuration(INI *ini, void *instance, void *store, const v
 		INI::parseDurationUnsignedInt(ini, instance, &anim->m_extra, NULL);
 }
 // FUNCTION: BFME2 0x0044E7A8 size=182 name=?rva0044E7A8@SpecialAbilityUpdate@@QAE_NH@Z evidence=S:strong (caller-this) tier=B hypothesis:mm1-held-object-same-path
+// RequiredConditions and RejectedConditions test three model conditions; DisableWhenWearingTheRing
+// also refuses the ability while the object's stealth module reports the ring worn.
+bool SpecialAbilityUpdate::rva0044E7A8(const Coord3D *location)
+{
+	const ModuleData *moduleData = getModuleData();
+	const SpecialAbilityUpdateModuleData *data = static_cast<const SpecialAbilityUpdateModuleData *>(moduleData);
+	Object *object = getObject();
+	unsigned int required = data->m_requiredConditions;
+	if ((required & 1) && !object->testModelConditionState((ModelConditionFlagType)0xD6))
+		return false;
+	if ((required & 2) && !object->testModelConditionState((ModelConditionFlagType)0x12D))
+		return false;
+	if ((required & 4) && !object->testModelConditionState((ModelConditionFlagType)0x3D))
+		return false;
+	unsigned int rejected = data->m_rejectedConditions;
+	if ((rejected & 1) && object->testModelConditionState((ModelConditionFlagType)0xD6))
+		return false;
+	if ((rejected & 2) && object->testModelConditionState((ModelConditionFlagType)0x12D))
+		return false;
+	if ((rejected & 4) && object->testModelConditionState((ModelConditionFlagType)0x3D))
+		return false;
+	if (data->m_disableWhenWearingTheRing)
+	{
+		Rva00373EC6 *stealth = object->rva0028F4BC();
+		if (stealth && stealth->m_31)
+			return false;
+	}
+	return true;
+}
 // FUNCTION: BFME2 0x0044E85E size=361 name=?rva0044E85E@SpecialAbilityUpdate@@QAE_NPAUCoord3D@@M@Z evidence=?:placeholder
 
 // FUNCTION: BFME2 0x0044E9C7 size=300 name=?rva0044E9C7@Rva0044E9C7@@QAEPAV1@HIIIIIIIIIIIIII@Z evidence=?:placeholder
@@ -331,6 +365,7 @@ SpecialPowerType SpecialAbilityUpdate::getSpecialPowerType() const
 		return (SpecialPowerType)0;
 	return overridable->getFO()->m_type;
 }
+
 
 // FUNCTION: BFME2 0x0044F054 size=69 name=?getModuleNameKey@SpecialAbilityUpdate@@UBE?AW4NameKeyType@@XZ evidence=N:ledger
 NameKeyType SpecialAbilityUpdate::getModuleNameKey() const
