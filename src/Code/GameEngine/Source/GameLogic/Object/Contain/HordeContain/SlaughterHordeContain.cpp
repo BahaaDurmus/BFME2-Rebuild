@@ -21,6 +21,7 @@
 #include "GameLogic/Module/ContainModule.h"
 #include "Common/Xfer.h"
 #include "GameLogic/Module/CitadelSlaughterHordeContain.h"
+#include "GameLogic/GameLogic.h"
 #include "Common/Xfer.h"
 void iniParseObjectFilter(INI *ini, void *instance, void *store, const void *userData);
 
@@ -208,3 +209,20 @@ UpdateSleepTime SlaughterHordeContain::update()
 
 
 // FUNCTION: BFME2 0x00480FE2 size=107 name=?update@CitadelSlaughterHordeContain@@UAE?AW4UpdateSleepTime@@XZ evidence=N:ledger tier=B hypothesis:mm1-neighbour-class+pointers-mixed
+UpdateSleepTime CitadelSlaughterHordeContain::update()
+{
+	if (m_unk0x9EC != INVALID_ID)
+	{
+		Object *obj = TheGameLogic->findObjectByID(m_unk0x9EC);
+		if (obj != NULL)
+		{
+			AIUpdateInterface *ai = obj->getAI();
+			if (obj->getTemplate()->isKindOf0x115())
+				ai->rva0037379B(getObject(), ai->vslot143());
+			else
+				ai->aiExit(getObject(), ai->vslot143());
+		}
+		m_unk0x9EC = INVALID_ID;
+	}
+	return SlaughterHordeContain::update();
+}
