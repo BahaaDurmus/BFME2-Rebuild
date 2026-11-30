@@ -5,6 +5,7 @@
 // Extent is a hypothesis; only Object VERIFIED establishes recovery.
 // Edges: left=unknown-rows right=unknown-rows
 #include "GameLogic/Module/InvisibilityUpdate.h"
+#include "GameLogic/Module/InvisibilityUpdateModuleData.h"
 #include "Common/NameKeyGenerator.h"
 // FUNCTION: BFME2 0x004A382D size=68 name=??0InvisibilityUpdate@@QAE@PAVThing@@PBVModuleData@@@Z evidence=N:ledger tier=B hypothesis:mm1-neighbour-class+shared-data
 // FUNCTION: BFME2 0x004A3871 size=6 name=?Rva004A3871Get@@YAHXZ evidence=?:placeholder
@@ -46,6 +47,25 @@ void InvisibilityUpdate::xfer(Xfer *xfer)
 // FUNCTION: BFME2 0x004A39C7 size=9 name=?get@Rva004A39C7AddImm32Field@@QBEHXZ evidence=?:placeholder
 
 // FUNCTION: BFME2 0x004A39D0 size=57 name=?rva004A39D0@InvisibilityUpdate@@QAEX_N@Z evidence=?:placeholder
+void InvisibilityUpdate::rva004A39D0(Bool on)
+{
+	const ModuleData *moduleData = getModuleData();
+	const InvisibilityUpdateModuleData *data = static_cast<const InvisibilityUpdateModuleData *>(moduleData);
+	if (data->m_startsActive)
+		return;
+	if (on)
+	{
+		if (!m_unk0x24)
+		{
+			setWakeFrame(getObject(), UPDATE_SLEEP_NONE);
+			m_unk0x24 = true;
+		}
+	}
+	else if (m_unk0x24)
+	{
+		m_unk0x24 = false;
+	}
+}
 
 // FUNCTION: BFME2 0x004A3A09 size=23 name=?rva004A3A09@InvisibilityUpdate@@UAE_NXZ evidence=?:placeholder
 
