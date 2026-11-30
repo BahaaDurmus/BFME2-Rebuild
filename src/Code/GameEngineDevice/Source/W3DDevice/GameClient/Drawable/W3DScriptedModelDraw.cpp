@@ -21,14 +21,65 @@ void rva000C48DB(void*,void*,void*,void*);
 #include "Common/BitFlagsIO.h"
 #include "WW3D2/MaterialInfoClass.h"
 #include "WW3D2/VertexMaterialClass.h"
+#include "GameLogic/Object.h"
+#include "Lib/trig.h"
+#include <math.h>
+#include <stdio.h>
+
+#define PI 3.14159265359f
+#define TWO_PI 6.28318530718f
 // FUNCTION: BFME2 0x000B2B3B size=7 name=?get@LivingWorldBuildPlotIconSubObject@@UBEHXZ evidence=X:proven (vtable) tier=B hypothesis:mm1-neighbour-pointers-mixed
 // FUNCTION: BFME2 0x000B2B42 size=58 name=?Rva000B2B42Clamp@@YAXPAH0H@Z evidence=?:placeholder tier=B hypothesis:mm1-neighbour-callers
+void Rva000B2B42Clamp(Int *start, Int *count, Int limit)
+{
+	Int end = *count + *start;
+	if (*start < 0)
+		*start = 0;
+	else if (*start > limit)
+		*start = limit;
+	if (end < *start)
+		end = *start;
+	else if (end > limit)
+		end = limit;
+	*count = end - *start;
+}
 // FUNCTION: BFME2 0x000B2B7C size=11 name=?millisecondsToSeconds@@YAMM@Z evidence=N:ledger tier=B hypothesis:mm1-contiguity-callers
+Real millisecondsToSeconds(Real milliseconds)
+{
+	return milliseconds * 0.001f;
+}
 // FUNCTION: BFME2 0x000B2B87 size=14 name=?Rva000B2B87FloatMin@@YAMMM@Z evidence=?:placeholder tier=B hypothesis:mm1-contiguity-callers
 // FUNCTION: BFME2 0x000B2B95 size=14 name=?Rva000B2B95FloatMax@@YAMMM@Z evidence=?:placeholder tier=B hypothesis:mm1-contiguity-callers
 // FUNCTION: BFME2 0x000B2BA3 size=66 name=?Rva000B2BA3Get@@YAHPBURva000B2BE5Src@@PA_N@Z evidence=?:placeholder tier=B hypothesis:mm1-neighbour-callers
 // FUNCTION: BFME2 0x000B2BE5 size=26 name=?Rva000B2BE5Get@@YAHPBURva000B2BE5Src@@H@Z evidence=?:placeholder tier=B hypothesis:mm1-neighbour-callers
 // FUNCTION: BFME2 0x000B2BFF size=190 name=?Rva000B2BFFClamp@@YAXPAMM@Z evidence=?:placeholder tier=B hypothesis:mm1-neighbour-callers
+void Rva000B2BFFClamp(Real *angle, Real target)
+{
+	if (*angle > target)
+	{
+		Real diff = *angle - target;
+		if (diff > PI)
+			*angle += 0.1f;
+		else if (diff > 0.1f)
+			*angle -= 0.1f;
+		else
+			*angle = target;
+	}
+	else if (target > *angle)
+	{
+		Real diff = target - *angle;
+		if (diff > PI)
+			*angle -= 0.1f;
+		else if (diff > 0.1f)
+			*angle += 0.1f;
+		else
+			*angle = target;
+	}
+	if (*angle > PI)
+		*angle -= TWO_PI;
+	if (-PI > *angle)
+		*angle += TWO_PI;
+}
 // FUNCTION: BFME2 0x000B2CBD size=40 name=?Rva000B2CBDGet@@YAHXZ evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B2D3A size=19 name=?rva000B2D3A@@YAXPAUGapWord15C@@H@Z evidence=?:placeholder tier=A
@@ -181,6 +232,29 @@ Bool ModelConditionFlags::rva000B3EB3() const
 // FUNCTION: BFME2 0x000B4536 size=12 name=?get@Rva000B4536CmpBoolField@@QBE_NXZ evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B4542 size=273 name=?GetRelativeAngle@Object@@QBEMPBVCoord3D@@@Z evidence=X:retail PE exports class Coord3D: ??0Matrix4D@@QAE@ABVCoord3D@@@Z tier=A
+Real Object::GetRelativeAngle(const Coord3D *pos) const
+{
+	Coord3D delta;
+	delta.x = pos->x - getPosition()->x;
+	delta.y = pos->y - getPosition()->y;
+	Real distance = sqrt(delta.x * delta.x + delta.y * delta.y);
+	if (distance == 0.0f)
+		return 0.0f;
+	Real scale = 1.0f / distance;
+	delta.x *= scale;
+	delta.y *= scale;
+	const Coord3D *facing = getUnitDirectionVector2D();
+	Real cosine = delta.x * facing->x;
+	cosine += delta.y * facing->y;
+	if (cosine < -1.0)
+		cosine = -1.0f;
+	else if (cosine > 1.0)
+		cosine = 1.0f;
+	Real angle = ACos(cosine);
+	if (delta.y * facing->x - delta.x * facing->y < 0.0f)
+		angle = -angle;
+	return angle;
+}
 
 // FUNCTION: BFME2 0x000B4653 size=29 name=?rva000B4653@Rva000B4653@@QAEPAXH@Z evidence=?:placeholder tier=A
 
@@ -318,6 +392,22 @@ AsciiString ModuleData::getBestModelNameForWB(const ModelConditionFlags &) const
 // FUNCTION: BFME2 0x000B69D8 size=18 name=?rva000B69D8@Rva000B69D8@@QAEXH@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B69EA size=125 name=?Rva000B69EAGet@@YA?AVAsciiString@@ABV1@H@Z evidence=?:placeholder tier=A
+AsciiString Rva000B69EAGet(const AsciiString &name, Int variant)
+{
+	if (variant < 0)
+		return name;
+	AsciiString result(name);
+	switch (variant)
+	{
+	case 1:
+		result.concat("M");
+		break;
+	case 2:
+		result.concat("L");
+		break;
+	}
+	return result;
+}
 
 // FUNCTION: BFME2 0x000B6AA9 size=76 name=?Rva000B6AA9Build@@YAPAURva000B6AA9Rec@@PAU1@PAPAXH@Z evidence=?:placeholder tier=A
 
@@ -413,10 +503,33 @@ template void BitFlags<591>::parseFromINI(INI *ini, void *instance, void *store,
 // FUNCTION: BFME2 0x000B980E size=44 name=?rva000B980E@Rva000B980E@@QAEXPADHH@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B9856 size=16 name=?NAMEKEY@@YA?AW4NameKeyType@@ABVAsciiString@@@Z evidence=N:ledger tier=A
+NameKeyType NAMEKEY(const AsciiString &name)
+{
+	return TheNameKeyGenerator->nameToKey(name);
+}
 
 // FUNCTION: BFME2 0x000B9887 size=165 name=?Rva000B9887Init@@YAXPAXPAUBfmePod32@@@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x000B992C size=198 name=?Rva000B992CBuild@@YA?AVAsciiString@@ABV1@0H_NH@Z evidence=?:placeholder tier=A
+AsciiString Rva000B992CBuild(const AsciiString &prefix, const AsciiString &name, Int, Bool appendNumber, Int number)
+{
+	AsciiString result("");
+	char buffer[64];
+	if (!prefix.isEmpty())
+	{
+		result.set(prefix);
+		sprintf(buffer, "%d", number);
+		if (appendNumber)
+			result.concat(buffer);
+		result.concat('.');
+		result.concat(name);
+		if (appendNumber)
+			result.concat(buffer);
+	}
+	else
+		result.set(name);
+	return result;
+}
 
 // FUNCTION: BFME2 0x000B9A0E size=144 name=?rva000B9A0E@Rva000B9A0E@@QAEXPAXHH@Z evidence=?:placeholder tier=A
 
