@@ -5,6 +5,12 @@
 // Extents and edges are hypotheses; byte verification alone does not establish original TU boundaries.
 // Edges: left=unknown-rows right=unknown-rows; proof_first=false
 // Hypothesis rules: hypothesis:K, hypothesis:Z
+#include "GameClient/W3DTerrainBackground.h"
+#include "WWMath/Vector3.h"
+#include "WWMath/TriClass.h"
+#include "WWMath/LineSegClass.h"
+#include "WWMath/CollisionMath.h"
+#include "WW3D2/RayCollisionTestClass.h"
 // FUNCTION: BFME2 0x00111F0E size=97 name=?rva00111F0E@W3DTerrainBackground@@QAEXXZ evidence=P:provisional (wb-file) tier=B hypothesis:mm1-neighbour-callers
 // FUNCTION: BFME2 0x00111F6F size=77 name=?rva00111F6F@W3DTerrainBackground@@QAEXPAVRvaRef@@HHH@Z evidence=P:provisional (wb-file) tier=B hypothesis:mm1-contiguity-callers
 // FUNCTION: BFME2 0x00111FBC size=19 name=?rva00111FBC@W3DTerrainBackground@@QAEHPAE@Z evidence=P:provisional (wb-file) tier=B hypothesis:mm1-contiguity-callers
@@ -41,6 +47,19 @@
 // FUNCTION: BFME2 0x00112FC0 size=273 name=?checkUnsetEdges@W3DTerrainBackground@@QAEXHHHPA_N000@Z evidence=N:ledger tier=B hypothesis:K
 
 // FUNCTION: BFME2 0x001130D1 size=63 name=?castTriangle@W3DTerrainBackground@@QAE_NAAVRayCollisionTestClass@@ABVVector3@@11@Z evidence=N:ledger tier=B hypothesis:K
+Bool W3DTerrainBackground::castTriangle(RayCollisionTestClass &raytest, const Vector3 &p0, const Vector3 &p1, const Vector3 &p2)
+{
+	Vector3 normal;
+	TriClass tri;
+
+	tri.V[0] = &p0;
+	tri.V[1] = &p1;
+	tri.V[2] = &p2;
+	tri.N = &normal;
+	tri.Compute_Normal();
+
+	return CollisionMath::Collide(raytest.Ray, tri, raytest.Result);
+}
 
 // FUNCTION: BFME2 0x00113110 size=65 name=?rva00113110@Rva00113110Holder@@QAEXPAX@Z evidence=?:placeholder tier=B hypothesis:K
 
