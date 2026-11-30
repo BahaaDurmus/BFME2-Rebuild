@@ -7,6 +7,7 @@
 // Hypothesis rules: hypothesis:cohesion, hypothesis:name:invented
 #include "GameLogic/Module/DelayedDeathBody.h"
 #include "Common/NameKeyGenerator.h"
+#include "Common/Xfer.h"
 // FUNCTION: BFME2 0x004C15B9 size=56 name=??0DelayedDeathBody@@QAE@PAVThing@@PBVModuleData@@@Z evidence=N:ledger tier=B hypothesis:mm1-neighbour-shared-data
 // FUNCTION: BFME2 0x004C15F1 size=6 name=?Rva004C15F1Get@@YAHXZ evidence=?:placeholder tier=B hypothesis:cohesion
 const char *DelayedDeathBody::GetSnapshotName() const
@@ -26,4 +27,11 @@ NameKeyType DelayedDeathBody::getModuleNameKey() const
 // FUNCTION: BFME2 0x004C167E size=334 name=?internalChangeHealth@DelayedDeathBody@@QAEXMPAVDamageInfo@@@Z evidence=N:ledger tier=B hypothesis:cohesion
 
 // FUNCTION: BFME2 0x004C17CC size=62 name=?xfer@DelayedDeathBody@@MAEXPAVXfer@@@Z evidence=N:ledger tier=B hypothesis:cohesion
+void DelayedDeathBody::xfer(Xfer *xfer)
+{
+	xfer->Version1();
+	*xfer == m_unk0x100;
+	*xfer == m_unk0x101;
+	RespawnBody::xfer(xfer);
+}
 
