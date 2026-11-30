@@ -4,6 +4,8 @@
 // Extents and edges are hypotheses; byte verification alone does not establish original TU boundaries.
 // Edges: left=unknown-rows right=no-edge-evidence; proof_first=false
 // Hypothesis rules: hypothesis:Z, hypothesis:name:invented, hypothesis:padding
+#include "WW3D2/MeshMatDescClass.h"
+
 // FUNCTION: BFME2 0x00143340 size=33 name=?Get_UV_Array_Count@MeshMatDescClass@@QAEHXZ evidence=N:ledger tier=B hypothesis:name:invented
 
 // FUNCTION: BFME2 0x00143370 size=20 name=?Get_Single_Shader@MeshMatDescClass@@QBE?AVShaderClass@@H@Z evidence=N:ledger tier=B hypothesis:Z
@@ -13,4 +15,8 @@
 // FUNCTION: BFME2 0x001433B0 size=19 name=?Has_Shader_Array@MeshMatDescClass@@QBE_NH@Z evidence=N:ledger tier=B hypothesis:Z
 
 // FUNCTION: BFME2 0x001433D0 size=25 name=?Has_Texture_Array@MeshMatDescClass@@QBE_NHH@Z evidence=N:ledger tier=B hypothesis:Z
+bool MeshMatDescClass::Has_Texture_Array(int pass, int stage) const
+{
+	return TextureArray[pass][stage] != NULL;
+}
 
