@@ -38,6 +38,27 @@ void ProfileFreeMemory(void *ptr)
 }
 
 // FUNCTION: BFME2 0x006C5310 size=106 name=?RemovePatternEntry@Profile@@CAXPAUPatternListEntry@1@@Z evidence=N:ledger tier=B hypothesis:K
+void Profile::RemovePatternEntry(PatternListEntry *entry)
+{
+	PatternListEntry **link;
+	for (link = &firstPatternEntry; *link; link = &(*link)->next)
+		if (*link == entry)
+			break;
+
+	PatternListEntry *cur = *link;
+	*link = cur->next;
+	ProfileFreeMemory(cur->pattern);
+	GlobalFree(cur);
+
+	if (firstPatternEntry) {
+		PatternListEntry *last = firstPatternEntry;
+		while (last->next)
+			last = last->next;
+		lastPatternEntry = last;
+	} else {
+		lastPatternEntry = NULL;
+	}
+}
 
 // FUNCTION: BFME2 0x006C5380 size=40 name=?IsEnabled@Profile@@SA_NXZ evidence=N:ledger tier=B hypothesis:K
 bool Profile::IsEnabled()
