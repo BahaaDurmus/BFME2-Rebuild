@@ -1,9 +1,14 @@
+#include "Apt/AptValue.h"
 // Generated from the ledger; map snapshot c591f7146f88c8a8248ebb8ae22f0c978c22aed463db64e05ef57ff0dfae99cc
 // object=G006DBB20 name-evidence=invented
 // Extents and edges are hypotheses; byte verification alone does not establish original TU boundaries.
 // FUNCTION: BFME2 0x006DBB20 size=12 name=?getRefCount@AptValue@@QBEIXZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
 // FUNCTION: BFME2 0x006DBB30 size=7 name=?getVtblIndex@AptValue@@QBE?AW4AptVirtualFunctionTable_Indices@@XZ evidence=S:strong (caller-this-common-base+position+layout) tier=B hypothesis:mm1-gap-unit
 // FUNCTION: BFME2 0x006DBB50 size=10 name=?getGCRootCount@AptValue@@QBEIXZ evidence=N:ledger tier=B hypothesis:mm1-gap-unit
+unsigned int AptValue::getGCRootCount() const
+{
+	return mValueBitfield.mGCRootCount;
+}
 // FUNCTION: BFME2 0x006DBB70 size=75 name=?setRefCount@AptValue@@AAEXI@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
 // FUNCTION: BFME2 0x006DBBC0 size=106 name=?setVtblIndex@AptValue@@AAEXW4AptVirtualFunctionTable_Indices@@@Z evidence=X:map request (link (from standalone link 0cf3e833)) tier=B hypothesis:mm1-gap-unit
 // FUNCTION: BFME2 0x006DBC30 size=30 name=?setIsDefined@AptValue@@QAEX_N@Z evidence=N:ledger tier=B hypothesis:mm1-gap-unit
