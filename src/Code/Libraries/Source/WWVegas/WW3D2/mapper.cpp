@@ -868,6 +868,39 @@ void ScreenMapperClass::Apply(int uv_array_index)
 }
 
 // FUNCTION: BFME2 0x00186380 size=823 name=?Calculate_Texture_Matrix@ScreenMapperClass@@UAEXAAVMatrix4x4@@@Z evidence=N:ledger tier=B hypothesis:cohesion
+void ScreenMapperClass::Calculate_Texture_Matrix(Matrix4x4 &tex_matrix)
+{
+	unsigned int delta = WW3D::Get_Sync_Time() - LastUsedSyncTime;
+	float del = (float)delta;
+	float offset_u = CurrentUVOffset.X + UVOffsetDeltaPerMS.X * del;
+	float offset_v = CurrentUVOffset.Y + UVOffsetDeltaPerMS.Y * del;
+
+	// Clamp the offsets to a range the hardware accepts: wrap them into 0..1 for tiled
+	// textures, or clamp them to -Scale..+Scale for clamped textures.
+	if (!ClampFix) {
+		offset_u = offset_u - WWMath::Floor(offset_u);
+		offset_v = offset_v - WWMath::Floor(offset_v);
+	} else {
+		offset_u = WWMath::Clamp(offset_u, -Scale.X, Scale.X);
+		offset_v = WWMath::Clamp(offset_v, -Scale.Y, Scale.Y);
+	}
+
+	// Multiply by the projection matrix, followed by scale and translation.
+	DXWrapper::Get_Transform_Inline(D3DTS_PROJECTION, tex_matrix);
+	tex_matrix[0] *= Scale.X; // entire row since we're pre-multiplying
+	tex_matrix[1] *= Scale.Y;
+	Vector4 last(tex_matrix[3]); // this gets the w
+	last *= offset_u; // multiply by w because the projected flag will divide by w
+	tex_matrix[0] += last;
+	last = tex_matrix[3];
+	last *= offset_v;
+	tex_matrix[1] += last;
+
+	// Update state
+	CurrentUVOffset.X = offset_u;
+	CurrentUVOffset.Y = offset_v;
+	LastUsedSyncTime = WW3D::Get_Sync_Time();
+}
 
 // FUNCTION: BFME2 0x001866C0 size=203 name=??0RandomTextureMapperClass@@QAE@MABVVector2@@I@Z evidence=N:ledger tier=B hypothesis:cohesion
 RandomTextureMapperClass::RandomTextureMapperClass(float fps, const Vector2 &scale, unsigned int stage) :

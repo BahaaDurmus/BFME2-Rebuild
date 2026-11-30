@@ -172,6 +172,7 @@ public:
 	static void Set_Transform(D3DTRANSFORMSTATETYPE transform, const Matrix4x4 &m);			// inline here; out-of-line copy 0x000A68A7
 	static void Set_Transform(D3DTRANSFORMSTATETYPE transform, const Matrix3D &m);			// out-of-line copy 0x0006A553
 	static void Get_Transform(D3DTRANSFORMSTATETYPE transform, Matrix4x4 &m);					// 0x000768FE
+	static void Get_Transform_Inline(D3DTRANSFORMSTATETYPE transform, Matrix4x4 &m);		// Get_Transform expanded in place (ScreenMapperClass::Calculate_Texture_Matrix 0x00186380)
 	static void Set_World_Identity();														// 0x0010737E
 	static void Set_View_Identity();														// 0x001100E8
 
@@ -486,6 +487,30 @@ WWINLINE void DXWrapper::Set_Transform(D3DTRANSFORMSTATETYPE transform, const Ma
 		Matrix4x4 transposed = m.Transpose();
 		DX8_SET_TRANSFORM(_Get_D3D_Device8(), transform, &transposed);
 		number_of_DX8_calls++;
+		break;
+	}
+}
+
+// evidence: retail 0x00186380 (ScreenMapperClass::Calculate_Texture_Matrix) carries Get_Transform's body expanded in
+// place, reading the transpose of DeviceProjectionMatrix 0x00DEDBF0 with no call. The out-of-line Get_Transform
+// 0x000768FE (W3DShaderManager.cpp) has the same arms; anything other than world, view or projection reads back
+// as identity.
+__forceinline void DXWrapper::Get_Transform_Inline(D3DTRANSFORMSTATETYPE transform, Matrix4x4 &m)
+{
+	switch ((int)transform) {
+	case D3DTS_WORLD:
+		if (render_state_changed & WORLD_IDENTITY) m.Make_Identity();
+		else m = render_state.world.Transpose();
+		break;
+	case D3DTS_VIEW:
+		if (render_state_changed & VIEW_IDENTITY) m.Make_Identity();
+		else m = render_state.view.Transpose();
+		break;
+	case D3DTS_PROJECTION:
+		m = DeviceProjectionMatrix.Transpose();
+		break;
+	default:
+		m.Make_Identity();
 		break;
 	}
 }
