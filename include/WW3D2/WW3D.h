@@ -38,6 +38,7 @@ public:
 
 	static void Sync(unsigned int sync_time);					// 0x00117490
 	static void Normalize_Coordinates(int x, int y, float &fx, float &fy);	// 0x001184D0: pixel coordinates to 0..1 screen coordinates
+	static void Get_Pixel_Center(float &x, float &y);
 	// 0 = bilinear, 1 = trilinear, 2 = anisotropic
 	static void Set_Texture_Filter(int filter);					// 0x00117280
 	static int Get_Texture_Filter() { return TextureFilter; }
