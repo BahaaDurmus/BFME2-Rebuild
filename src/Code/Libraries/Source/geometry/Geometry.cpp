@@ -14,6 +14,9 @@
 #include "Common/INI.h"
 #include <math.h>
 
+class BfmeObjEB;
+void bfmeApplyEB(BfmeObjEB *geometry);
+
 // FUNCTION: BFME2 0x006BD590 size=61 name=?parseGeometryActive@GeometryInfo@@SAXPAVINI@@PAX1PBX@Z evidence=N:ledger tier=B hypothesis:Z
 /*static*/ void GeometryInfo::parseGeometryActive(INI *ini, void *instance, void *store, const void *userData)
 {
@@ -257,6 +260,16 @@ void GeometryInfo::calcPitches(const Coord3D &thisPos, const GeometryInfo &that,
 }
 
 // FUNCTION: BFME2 0x006BEA00 size=81 name=?parseGeometryHeight@GeometryInfo@@SAXPAVINI@@PAX1PBX@Z evidence=N:ledger tier=A
+/*static*/ void GeometryInfo::parseGeometryHeight(INI *ini, void * /*instance*/, void *store, const void * /*userData*/)
+{
+	GeometryInfo *self = static_cast<GeometryInfo *>(store);
+	if (self->m_shapes.size() != 0)
+	{
+		self->m_shapes.back().m_height = ini->scanReal(ini->getNextToken());
+	}
+	self->calcBoundingStuff();
+	bfmeApplyEB(static_cast<BfmeObjEB *>(store));
+}
 
 // FUNCTION: BFME2 0x006BEA60 size=71 name=?parseGeometryMajorRadius@GeometryInfo@@SAXPAVINI@@PAX1PBX@Z evidence=N:ledger tier=A
 /*static*/ void GeometryInfo::parseGeometryMajorRadius(INI *ini, void * /*instance*/, void *store, const void * /*userData*/)
