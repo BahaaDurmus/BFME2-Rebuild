@@ -6,6 +6,9 @@
 #include "GameLogic/WeaponEffects/MetaImpactNugget.h"
 #include "Common/BitFlags.h"
 #include "GameLogic/Object.h"
+#include "Common/ThingTemplate.h"
+#include "GameLogic/GameLogic.h"
+#include "GameLogic/Module/BodyModule.h"
 
 extern KindOfMaskType KINDOFMASK_NONE;
 
@@ -21,6 +24,34 @@ void MetaImpactNugget::doEffectObject(const ProjectileNuggetFireInfo *info, Obje
 }
 
 // FUNCTION: BFME2 0x00509E43 size=247 name=?rva00509E43@Made002CC8A4@@UAE_NHPAVObject@@@Z evidence=?:placeholder
+Bool MetaImpactNugget::canAffectObject(const ProjectileNuggetFireInfo *info, Object *victim)
+{
+	if (!victim)
+		return false;
+	if (victim->isKindOf(KINDOF_TREE) || victim->isKindOf(KINDOF_STRUCTURE) || victim->isKindOf(KINDOF_HORDE))
+		return false;
+	Bool checkShip = m_cyclonicFactor != 0.0f;
+	if (victim->isImmuneToShockwave(checkShip))
+		return false;
+	if (victim->getTemplate()->m_shockwaveResistance * 0.2f >= m_shockWaveAmount && (!checkShip || !victim->isKindOf(KINDOF_SHIP)))
+		return false;
+	Object *container = victim->getContainedBy();
+	if (container && !container->isKindOf(KINDOF_HORDE))
+		return false;
+	if (victim->isEffectivelyDead())
+	{
+		BodyModuleInterface *body = victim->getBodyModule();
+		if (!body)
+			return false;
+		if (body->getLastDamageTimestamp() < TheGameLogic->getFrame())
+			return false;
+	}
+	else if (m_onlyWhenJustDied)
+		return false;
+	if (!WeaponEffectNugget::canAffectObject(info, victim))
+		return false;
+	return true;
+}
 
 // FUNCTION: BFME2 0x00509F3A size=687 name=?rva00509F3A@Made002CC8A4@@QAEEPAXPAVObject@@PAVDamageInfo@@@Z evidence=?:placeholder
 
