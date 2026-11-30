@@ -12,6 +12,11 @@
 #include "Common/NameKeyGenerator.h"
 #include "GameLogic/Module/DetachableRiderBodyModuleData.h"
 #include "Common/Xfer.h"
+#include "Common/DisabledTypes.h"
+#include "Common/RandomValue.h"
+#include "GameLogic/Damage.h"
+#include "GameLogic/Object.h"
+#include "GameLogic/Module/DetachableRiderUpdate.h"
 // FUNCTION: BFME2 0x004C1BCE size=6 name=?name@Rva004C1BCENamed@@QBEPBDXZ evidence=?:placeholder tier=B hypothesis:cohesion
 const char *DetachableRiderBody::GetSnapshotName() const
 {
@@ -76,4 +81,36 @@ void DetachableRiderBody::xfer(Xfer *xfer)
 }
 
 // FUNCTION: BFME2 0x004C1D49 size=322 name=?attemptDamage@DetachableRiderBody@@UAEXPAVDamageInfo@@@Z evidence=N:ledger tier=A
+void DetachableRiderBody::attemptDamage(DamageInfo *damageInfo)
+{
+	Object *obj = getObject();
+	const ModuleData *moduleData = getModuleData();
+	const DetachableRiderBodyModuleData *data = static_cast<const DetachableRiderBodyModuleData *>(moduleData);
+	Bool upgraded = isAlreadyUpgraded();
 
+	Bool riderless = GetGameLogicRandomValueReal(0.0f, 1.0f, "C:\\projects\\bfme2patch103\\bfme2\\Code\\GameEngine\\Source\\GameLogic\\Object\\Body\\DetachableRiderBody.cpp", 0x5e) < data->m_riderlessDeathChance;
+	if (obj->getModelConditionFlags().testShifted(MODELCONDITION_72))
+		riderless = true;
+
+	if (upgraded && !riderless && !obj->testStatus(OBJECT_STATUS_RIDERLESS) && !obj->isDisabledByType(DISABLED_PARALYZED))
+	{
+		Real health = getHealth();
+		moduleData = getModuleData();
+		data = static_cast<const DetachableRiderBodyModuleData *>(moduleData);
+		Real threshold = getMaxHealth() * data->m_healthPercentageWhenRiderDies;
+		Real amount = damageInfo->in.m_amount;
+		if (damageInfo->in.m_kill || health - amount <= 0.0f)
+		{
+			// The blow would kill the mount: keep it alive and kill the rider instead.
+			damageInfo->in.m_amount = health - threshold;
+			damageInfo->in.m_kill = false;
+			static NameKeyType TheDetachableRiderUpdateNameKey = TheNameKeyGenerator->nameToKey("DetachableRiderUpdate");
+			UpdateModule *module = obj->findUpdateModule(TheDetachableRiderUpdateNameKey);
+			DetachableRiderUpdate *update = static_cast<DetachableRiderUpdate *>(module);
+			if (update)
+				update->killRider();
+		}
+	}
+
+	ActiveBody::attemptDamage(damageInfo);
+}
