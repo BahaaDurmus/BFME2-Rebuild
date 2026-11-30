@@ -24,6 +24,10 @@ const Coord3D *GhostObject::ShroudGetPosition() const
 }
 
 // FUNCTION: BFME2 0x0030592F size=4 name=?ShroudGetOrientation@GhostObject@@UBEMXZ evidence=N:ledger tier=B hypothesis:K
+Real GhostObject::ShroudGetOrientation() const
+{
+	return m_parentAngle;
+}
 
 // FUNCTION: BFME2 0x00305933 size=20 name=??0GhostObjectManager@@QAE@XZ evidence=N:ledger tier=B hypothesis:K
 GhostObjectManager::GhostObjectManager()
