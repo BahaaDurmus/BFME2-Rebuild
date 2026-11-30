@@ -8,6 +8,7 @@
 #include "GameLogic/Module/TemporarilyDefectUpdateModuleData.h"
 #include "GameLogic/Module/TemporarilyDefectUpdate.h"
 #include "Common/NameKeyGenerator.h"
+#include "Common/Xfer.h"
 
 // The table retail passes to MultiIniFieldParse::add (VA 0x00C5F5E4), read back
 // entry by entry from the image.
@@ -41,4 +42,17 @@ void TemporarilyDefectUpdateModuleData::buildFieldParse(MultiIniFieldParse &pars
 // FUNCTION: BFME2 0x004CC6AF size=97 name=??0TemporarilyDefectUpdate@@QAE@PAVThing@@PBVModuleData@@@Z evidence=N:ledger
 
 // FUNCTION: BFME2 0x004CC72C size=105 name=?xfer@Rva004CC63A@@MAEXPAVXfer@@@Z evidence=?:placeholder
+void TemporarilyDefectUpdate::xfer(Xfer *xfer)
+{
+	Xfer::Version version(1, 3);
+	*xfer == version;
+	UpdateModule::xfer(xfer);
+	*xfer == m_unk0x20;
+	if (version.m_minimum >= 2)
+		*xfer == m_unk0x24;
+	else if (xfer->IsLoading())
+		m_unk0x24 = 0;
+	if (version.m_minimum >= 3)
+		XferObjectID(xfer, &m_unk0x28);
+}
 
