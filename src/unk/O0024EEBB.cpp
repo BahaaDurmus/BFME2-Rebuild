@@ -2058,6 +2058,16 @@ const char *UpdateModule::GetSnapshotName() const
 }
 // FUNCTION: BFME2 0x002533FC size=48 name=?ModuleFactoryDataAt002533FC@@YAPAVModuleData@@PAVINI@@@Z evidence=N:ledger tier=A
 // FUNCTION: BFME2 0x0025342C size=73 name=??0UpgradeMuxData@@QAE@XZ evidence=X:map request (link / hybrid) tier=A
+UpgradeMuxData::UpgradeMuxData() :
+	m_customAnimAndDuration(-1, 0, 0)
+{
+	m_customAnimAndDuration.m_animType = -1;
+	m_requiresAllTriggers = false;
+	m_requiresAllConflictingTriggers = false;
+	m_customAnimAndDuration.m_frames = 0;
+	m_customAnimAndDuration.m_extra = 0;
+	m_permanent = false;
+}
 // FUNCTION: BFME2 0x00253475 size=18 name=?rva00253475@@YAXAAVMultiIniFieldParse@@@Z evidence=?:placeholder tier=A
 // FUNCTION: BFME2 0x002534B1 size=17 name=?buildFieldParse@Rva0025349C@@SAXAAVMultiIniFieldParse@@@Z evidence=?:placeholder tier=A
 // FUNCTION: BFME2 0x002534C2 size=60 name=?ModuleFactoryDataAt002534C2@@YAPAVModuleData@@PAVINI@@@Z evidence=N:ledger tier=A
