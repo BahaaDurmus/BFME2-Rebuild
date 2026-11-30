@@ -250,6 +250,42 @@ Real CastleBehavior::getCampDiameter(const Player *player)
 // FUNCTION: BFME2 0x00397429 size=165 name=?rva00397429@CastleBehavior@@QAEPAVObject@@ABVAsciiString@@@Z evidence=?:placeholder
 
 // FUNCTION: BFME2 0x003974CE size=233 name=?apply@Rva003974CE@@QAEHP6AHPAVObject@@H@ZH@Z evidence=?:placeholder
+Int CastleBehavior::apply(Int (__cdecl *check)(Object *, Int), Int argument)
+{
+	if (!check(getObject(), argument))
+		return 0;
+
+	Object *built = rva00455B33();
+	if (built && !check(built, argument))
+		return 0;
+
+	_STL::vector<ObjectID>::iterator it;
+	for (it = m_74.begin(); it != m_74.end(); ++it)
+	{
+		Object *obj = TheGameLogic->findObjectByID(*it);
+		if (obj && !check(obj, argument))
+			return 0;
+	}
+	for (it = m_50.begin(); it != m_50.end(); ++it)
+	{
+		Object *obj = TheGameLogic->findObjectByID(*it);
+		if (obj && !check(obj, argument))
+			return 0;
+	}
+	for (it = m_68.begin(); it != m_68.end(); ++it)
+	{
+		Object *obj = TheGameLogic->findObjectByID(*it);
+		if (obj && !check(obj, argument))
+			return 0;
+	}
+	for (it = m_5C.begin(); it != m_5C.end(); ++it)
+	{
+		Object *obj = TheGameLogic->findObjectByID(*it);
+		if (obj && !check(obj, argument))
+			return 0;
+	}
+	return 1;
+}
 
 // FUNCTION: BFME2 0x003975B7 size=415 name=?checkForAutoPack@CastleBehavior@@QAE_NXZ evidence=N:ledger
 
