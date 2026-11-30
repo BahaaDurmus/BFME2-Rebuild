@@ -10,7 +10,8 @@ Steps, mirroring the hosted BFME II / Boat check:
   2. The affected translation units: the changed sources plus every includer, computed with
      ci/managed-check/intake.py's own include-closure and refusal rules.
   3. tools/judge/bin/judge.py on the base and the head for those units (backend host, wsl or docker),
-     compared with ci/managed-check/compare.py's own regression reduction.
+     compared with ci/managed-check/compare.py's own structural blockers (read from both sides'
+     COFF objects, kept in a temporary directory) and regression reduction.
      --compile-only instead compiles each unit with cl.exe (native on Windows, wine on Linux) and
      reports only compile errors; it cannot prove a MATCH.
 
@@ -186,16 +187,18 @@ class JudgeRunner:
         self.git_dir = git_common_dir(repo)
         self.retail = self.repo / "baseline" / "game.dat"
 
-    def command(self, revision, tus):
+    def command(self, revision, tus, objects=None):
         if self.backend == "host":
-            return backends.host_judge_command(revision, tus, repo_root=self.repo), self._host_env()
+            return (backends.host_judge_command(revision, tus, repo_root=self.repo, objects=objects),
+                    self._host_env())
         if self.backend == "wsl":
             env = backends.judge_environment(self.config, repo_git_dir=self.git_dir, retail=self.retail,
                                              convert=backends.wsl_path)
-            return backends.wsl_judge_command(revision, tus, env, repo_root=self.repo), None
+            return backends.wsl_judge_command(revision, tus, env, repo_root=self.repo, objects=objects), None
         if self.backend == "docker":
             return backends.docker_judge_command(revision, tus, self.config, repo_root=self.repo,
-                                                 git_common_dir=self.git_dir, image=self.image), None
+                                                 git_common_dir=self.git_dir, image=self.image,
+                                                 objects=objects), None
         raise SetupError(f"backend {self.backend!r} cannot run the judge")
 
     def _host_env(self):
@@ -212,8 +215,9 @@ class JudgeRunner:
             self.run(["wineserver", "-w"], env={**env, "WINEPREFIX": str(prefix)}, capture_output=True)
         return env
 
-    def __call__(self, revision, tus):
-        argv, env = self.command(revision, tus)
+    def __call__(self, revision, tus, objects=None):
+        """Judge TUS; OBJECTS, when given, is an existing directory that receives their COFF objects."""
+        argv, env = self.command(revision, tus, objects)
         done = self.run(argv, env=env, capture_output=True, text=True, cwd=str(self.repo))
         if done.returncode:
             tail = "\n".join((done.stderr or done.stdout or "").strip().splitlines()[-15:])
@@ -258,16 +262,35 @@ def function_rows(old, new, changed):
     return lines
 
 
-def judge_verdict(old_doc, new_doc, changed, *, modules=None):
+def judge_verdict(old_doc, new_doc, changed, *, work=None, modules=None):
+    """Reduce both judge documents as compare.py's main does.
+
+    WORK holds base/obj and head/obj. Without a unit's object, compare.py keeps its raw $L<n> names."""
     _intake, compare, *_ = modules or ci_modules()
     old, new = results_table(old_doc), results_table(new_doc)
     missing = sorted(set(old) ^ set(new))
     if missing:
         raise SetupError("judge results cover different units on base and head: " + ", ".join(missing))
+    if work is not None:
+        reader = backends.ObjectReader()
+        compare.attach_blockers(reader, work / "base", old, include_symbols=False)
+        compare.attach_blockers(reader, work / "head", new, baseline=old, include_symbols=True)
     counts, rules, hints = compare.reduction(compare.index(old), compare.index(new))
     return {"counts": counts, "rules": sorted(rules), "hints": list(dict.fromkeys(hints))[:8],
             "functions": function_rows(old, new, set(changed)),
             "errors": {tu: item["error"] for tu, item in new.items() if item.get("error")}}
+
+
+def judge_sides(judge, base, head, plan):
+    """Judge both revisions and compare them; their objects live only as long as the comparison."""
+    with tempfile.TemporaryDirectory(prefix="bfme2-precheck-") as scratch:
+        work = Path(scratch).resolve()  # WSL cannot follow a Windows 8.3 short name
+        documents = []
+        for side, revision in (("base", base), ("head", head)):
+            objects = work / side / "obj"
+            objects.mkdir(parents=True)
+            documents.append(judge(revision, plan.affected, objects))
+        return judge_verdict(*documents, plan.changed, work=work)
 
 
 # ---------------------------------------------------------------------------
@@ -448,7 +471,7 @@ def main(argv=None, *, repo=REPO_ROOT, gate=run_gate, planner=plan_changes, judg
             if backend == "docker":
                 ensure_image(args.image, run=run, build=args.build_image)
             judge = judge_factory(backend, config, repo, image=args.image)
-            verdict = judge_verdict(judge(base, plan.affected), judge(head, plan.affected), plan.changed)
+            verdict = judge_sides(judge, base, head, plan)
     except SetupError as error:
         print(f"precheck: {error}", file=sys.stderr)
         return 2

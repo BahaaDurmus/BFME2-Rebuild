@@ -153,7 +153,8 @@ per-user cache outside this Git checkout.
    units with `ci/managed-check/intake.py`, including its refusals such as
    `new_tu`, `deletion`, `no-includers` and `wide-cap`. The judge runs on the
    merge base and on `HEAD`, and `ci/managed-check/compare.py` reduces the two
-   results. Each function prints as `PASS`, `MISMATCH` or `COMPILE ERROR`.
+   results. Both sides' COFF objects stay in a temporary directory during the
+   comparison, so renumbered `$L<n>` labels compare by content, as on Boat. Each function prints as `PASS`, `MISMATCH` or `COMPILE ERROR`.
    Exit status `0` means no regression, `1` means a gate failure, refusal or
    regression, and `2` means a setup problem.
 
@@ -172,7 +173,8 @@ per-user cache outside this Git checkout.
 
 The Docker image holds no Microsoft file. `precheck.py --backend docker` builds
 it from `tools/` on first use and mounts the checkout, its Git directory, the
-verified VC7.1 root and the support checkout read-only. Judge state stays in
+verified VC7.1 root and the support checkout read-only. The temporary object
+directory is the only writable bind mount. Judge state stays in
 the `bfme2-judge-state` volume.
 
 `--compile-only` builds each `cl.exe` command from the rule functions in

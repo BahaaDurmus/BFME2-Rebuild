@@ -11,15 +11,19 @@ Compiler backends (compile-only smoke check, no byte comparison):
   wine    Linux: wine cl.exe, the Boat command line.
 
 The judge itself is POSIX-only (fcntl locks, /proc/meminfo, fork workers), so native
-Windows runs compile only. Both compiler backends build their flags with the
+Windows runs compile only. Every judge backend can copy its COFF objects to a host
+directory (judge.py --obj-dir), which ObjectReader reads on any host.
+Both compiler backends build their flags with the
 judge's own rule functions, read from tools/judge/bin/judge.py (load_judge_rules),
 so no compile rule is restated here.
 """
 import ast
 import contextlib
+import functools
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import types
@@ -27,6 +31,7 @@ from pathlib import Path, PureWindowsPath
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 JUDGE = REPO_ROOT / "tools" / "judge" / "bin" / "judge.py"
+OBJECT_PARSER = REPO_ROOT / "tools" / "judge" / "runner-tools" / "build.py"
 JUDGE_RELATIVE = "tools/judge/bin/judge.py"
 DEFAULT_IMAGE = "bfme2-local-check"
 STATE_VOLUME = "bfme2-judge-state"
@@ -34,7 +39,11 @@ STATE_VOLUME = "bfme2-judge-state"
 # The judge definitions the compile-only check executes, unchanged, from judge.py.
 RULE_NAMES = ("BASE", "ALLOWED", "STL_DEFAULT_LINES", "STL_DEFAULT_EXEMPT",
               "compiler_base", "effective_source", "compile_settings")
+# The judge's COFF parser definitions ObjectReader executes, unchanged, from runner-tools/build.py.
+PARSER_NAMES = ("u16", "u32", "coff_name", "read_object_symbols", "defined_coff_indices",
+                "IndexedCoffSymbols", "_read_object_layout")
 sys.path[:0] = [str(REPO_ROOT / "tools" / "judge"), str(REPO_ROOT / "tools" / "judge" / "runner-tools")]
+import binary_model  # noqa: E402  (pure COFF reader shared with judge.py)
 import compiler_support  # noqa: E402  (pure helpers shared with judge.py)
 from cl_flags import OPTION_ENV  # noqa: E402  (variables cl.exe reads flags from; never inherited)
 
@@ -83,12 +92,14 @@ def judge_environment(config, *, repo_git_dir, retail, state=None, convert=str):
     return env
 
 
-def judge_arguments(revision, tus):
-    return ["--json", revision, *tus]
+def judge_arguments(revision, tus, objects=None):
+    export = [] if objects is None else ["--obj-dir", str(objects)]
+    return ["--json", *export, revision, *tus]
 
 
-def host_judge_command(revision, tus, *, python=None, repo_root=REPO_ROOT):
-    return [python or sys.executable, str(Path(repo_root) / JUDGE_RELATIVE), *judge_arguments(revision, tus)]
+def host_judge_command(revision, tus, *, python=None, repo_root=REPO_ROOT, objects=None):
+    return [python or sys.executable, str(Path(repo_root) / JUDGE_RELATIVE),
+            *judge_arguments(revision, tus, objects)]
 
 
 # Initialize the judge's Wine prefix (Z: -> /) on first use, then run judge.py.
@@ -97,15 +108,18 @@ _WSL_SCRIPT = ('p="${BFME_JUDGE_WINEPREFIX:-$HOME/.cache/bfme2-judge/wine}"; '
                '>/dev/null 2>&1 && WINEPREFIX="$p" wineserver -w; }; exec python3 "$@"')
 
 
-def wsl_judge_command(revision, tus, env, *, repo_root=REPO_ROOT, wsl="wsl.exe"):
+def wsl_judge_command(revision, tus, env, *, repo_root=REPO_ROOT, wsl="wsl.exe", objects=None):
     assignments = [f"{key}={value}" for key, value in sorted(env.items())]
     return [wsl, "-e", "env", *assignments, "sh", "-c", _WSL_SCRIPT, "sh",
-            wsl_path(Path(repo_root) / JUDGE_RELATIVE), *judge_arguments(revision, tus)]
+            wsl_path(Path(repo_root) / JUDGE_RELATIVE),
+            *judge_arguments(revision, tus, None if objects is None else wsl_path(objects))]
 
 
 def docker_judge_command(revision, tus, config, *, repo_root, git_common_dir, image=DEFAULT_IMAGE,
-                         docker="docker", state_volume=STATE_VOLUME):
-    """Read-only mounts of the checkout, its Git objects, VC7.1 and the support tree; no network."""
+                         docker="docker", state_volume=STATE_VOLUME, objects=None):
+    """Read-only mounts of the checkout, its Git objects, VC7.1 and the support tree; no network.
+
+    OBJECTS, an existing host directory, is the only writable bind mount."""
     roots = config["roots"]
 
     def bind(source, target):
@@ -118,7 +132,9 @@ def docker_judge_command(revision, tus, config, *, repo_root, git_common_dir, im
         command += bind(roots["vcruntime"], "/opt/vcruntime")
     if roots.get("runner"):
         command += bind(roots["runner"], "/opt/runner")
-    command += [image, *judge_arguments(revision, tus)]
+    if objects is not None:
+        command += ["--mount", f"type=bind,source={objects},target=/objects"]
+    command += [image, *judge_arguments(revision, tus, None if objects is None else "/objects")]
     return command
 
 
@@ -142,31 +158,51 @@ def default_backend(*, compile_only, os_name=None, which=shutil.which):
 
 
 # ---------------------------------------------------------------------------
-# Compile-only: the judge's own flag rules, executed outside the judge
+# The judge's own definitions, executed outside the judge
 
 
-def load_judge_rules(namespace, judge_path=JUDGE):
-    """Execute RULE_NAMES from judge.py's top level in NAMESPACE, which supplies their dependencies.
+def load_judge_rules(namespace, judge_path=JUDGE, names=RULE_NAMES):
+    """Execute NAMES from JUDGE_PATH's top level in NAMESPACE, which supplies their dependencies.
 
-    judge.py cannot be imported on Windows (fcntl, fork), so only the rule definitions run,
-    exactly as written there. A renamed or removed rule fails loudly instead of drifting."""
+    judge.py cannot be imported on Windows (fcntl, fork), nor build.py without the support
+    tree, so only the named definitions run, exactly as written there. A renamed or removed
+    definition fails loudly instead of drifting."""
     source = Path(judge_path).read_text(encoding="utf-8")
     tree = ast.parse(source, str(judge_path))
     picked, found = [], set()
     for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.name in RULE_NAMES:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name in names:
             picked.append(node)
             found.add(node.name)
         elif isinstance(node, ast.Assign):
-            names = {target.id for target in node.targets if isinstance(target, ast.Name)}
-            if names & set(RULE_NAMES):
+            wanted = {target.id for target in node.targets if isinstance(target, ast.Name)} & set(names)
+            if wanted:
                 picked.append(node)
-                found |= names & set(RULE_NAMES)
-    missing = sorted(set(RULE_NAMES) - found)
+                found |= wanted
+    missing = sorted(set(names) - found)
     if missing:
         raise RuntimeError(f"{judge_path} no longer defines {', '.join(missing)}; update tools/local_check")
     exec(compile(ast.Module(body=picked, type_ignores=[]), str(judge_path), "exec"), namespace)
     return namespace
+
+
+class ObjectReader:
+    """The judge's `coff` and `read_body`, as compare.attach_blockers uses them, for exported objects."""
+
+    def __init__(self, parser_path=OBJECT_PARSER):
+        rules = load_judge_rules({"struct": struct, "Path": Path}, parser_path, PARSER_NAMES)
+        self._parser = types.SimpleNamespace(_object_layout=rules["_read_object_layout"])
+        self.coff = functools.lru_cache(maxsize=64)(self._coff)
+
+    def _coff(self, obj):
+        return binary_model.COFF(obj, self._parser)
+
+    def read_body(self, obj, name):
+        return self.coff(obj).body(name)
+
+
+# ---------------------------------------------------------------------------
+# Compile-only: the judge's flag rules with this host's cl.exe
 
 
 class RunnerView:

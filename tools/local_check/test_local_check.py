@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,9 @@ import backends  # noqa: E402
 import precheck  # noqa: E402
 import setup_toolchain  # noqa: E402
 import verify_toolchain as vt  # noqa: E402
+sys.path.append(str(precheck.REPO_ROOT / "ci" / "managed-check" / "tests"))
+precheck.ci_modules()
+from test_comdat_pairing import build_coff_obj  # noqa: E402
 
 CL_SHA = "2ecf86a3edfd3deae498e08298e210e984537ce9e11759930561e43f40bd2515"
 
@@ -267,6 +271,19 @@ class BackendCommandTests(unittest.TestCase):
         self.assertEqual(command[command.index("bfme2-local-check"):], ["bfme2-local-check", "--json", "abc",
                                                                        "src/a.cpp"])
 
+    def test_object_directory_reaches_every_backend(self):
+        tail = ["--obj-dir", "/tmp/x/obj", "abc", "src/a.cpp"]
+        command = backends.host_judge_command("abc", ["src/a.cpp"], objects="/tmp/x/obj")
+        self.assertEqual(command[-5:], ["--json", *tail])
+        command = backends.wsl_judge_command("abc", ["src/a.cpp"], {}, repo_root=r"C:\repo",
+                                             objects=r"C:\Temp\x\obj")
+        self.assertEqual(command[-5:], ["--json", "--obj-dir", "/mnt/c/Temp/x/obj", "abc", "src/a.cpp"])
+        command = backends.docker_judge_command("abc", ["src/a.cpp"], self.CONFIG, repo_root=r"C:\repo",
+                                                git_common_dir=r"C:\repo\.git", objects=r"C:\Temp\x\obj")
+        image = command.index("bfme2-local-check")
+        self.assertEqual(command[image - 2:image], ["--mount", r"type=bind,source=C:\Temp\x\obj,target=/objects"])
+        self.assertEqual(command[image + 1:], ["--json", "--obj-dir", "/objects", "abc", "src/a.cpp"])
+
     def test_docker_command_mounts_vcruntime_when_configured(self):
         cfg = {"roots": {"vc71": r"C:\VS2003", "vcruntime": r"C:\vs2003", "runner": r"D:\open-bfme-2"}}
         command = backends.docker_judge_command("abc", ["src/a.cpp"], cfg, repo_root=r"C:\repo",
@@ -389,7 +406,7 @@ class OrchestrationTests(unittest.TestCase):
         plan = precheck.Plan("b", "h", changed=["src/a.cpp"], affected=["src/a.cpp"], refusals=list(refusals))
 
         def judge_factory(backend, config, repo, image):
-            def judge(revision, tus):
+            def judge(revision, tus, objects):
                 calls.append((backend, revision, tuple(tus)))
                 return judge_doc(base_rows if len(calls) == 1 else head_rows,
                                  error=None if len(calls) == 1 else head_error)
@@ -503,6 +520,108 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual(verdict["regressions"], ["src/a.cpp"])
         self.assertEqual(verdict["rules"], ["compile"])
         self.assertEqual(verdict["units"]["src/b.cpp"]["base"], "COMPILE ERROR")
+
+
+def coff_object(label, *, body=b"\x55\x8b\xec\xc3", extra=()):
+    """A real COFF object whose unwind code carries LABEL and calls a second local label."""
+    target = "$L" + str(int(label[2:]) + 1)
+    return build_coff_obj([
+        {"symbol": label, "storage": 3, "data": body + b"\xe9\0\0\0\0", "relocs": [(len(body) + 1, 20, target)]},
+        {"symbol": target, "storage": 3, "data": b"\x90\xc3"},
+        *({"symbol": name, "data": b"\xc3"} for name in extra)])
+
+
+class LocalLabelTests(unittest.TestCase):
+    """Shifted $L<n> labels compare through real COFF objects, as hosted Boat compares them."""
+
+    TU = "src/a.cpp"
+
+    def run_main(self, base, head):
+        """Run main with one (rejected symbols, COFF bytes or None) pair per side."""
+        sides, seen = iter((base, head)), []
+
+        def judge(revision, tus, objects):
+            symbols, data = next(sides)
+            seen.append(objects)
+            self.assertEqual(list(objects.iterdir()), [])
+            if data is not None:
+                (objects / "src_a.cpp.obj").write_bytes(data)
+            document = judge_doc([{"rva": "0x401000", "status": "MATCH"}], tu=self.TU)
+            document["results"][0].update(
+                unexpected_symbols=list(symbols),
+                rejected_extras=[{"symbol": name, "why": "no retail identity"} for name in symbols])
+            return document
+
+        plan = precheck.Plan("b", "h", changed=["include/a.h"], affected=[self.TU])
+        with mock.patch.object(precheck, "check_local_main"), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            code = precheck.main(["--backend", "host", "--base", "HEAD"], gate=lambda *a: ("pass", ""),
+                                 planner=lambda *a: plan, judge_factory=lambda *a, **k: judge,
+                                 toolchain=lambda path: {"roots": {"vc71": "/vc"}})
+        self.assertEqual(len(set(seen)), 2)
+        self.assertFalse(any(path.exists() for path in seen), "temporary objects must be removed")
+        return code, out.getvalue()
+
+    def test_shifted_label_with_equal_code_passes(self):
+        code, text = self.run_main((["$L9622"], coff_object("$L9622")), (["$L9624"], coff_object("$L9624")))
+        self.assertEqual(code, 0, text)
+        self.assertIn("PASS: no regression against the base.", text)
+
+    def test_shifted_label_with_different_code_fails(self):
+        changed = coff_object("$L9624", body=b"\x55\x8b\xed\xc3")
+        code, text = self.run_main((["$L9622"], coff_object("$L9622")), (["$L9624"], changed))
+        self.assertEqual(code, 1)
+        self.assertIn("REGRESSION: unexpected-code", text)
+
+    def test_same_label_with_different_code_fails(self):
+        changed = coff_object("$L9622", body=b"\x55\x8b\xed\xc3")
+        code, text = self.run_main((["$L9622"], coff_object("$L9622")), (["$L9622"], changed))
+        self.assertEqual(code, 1)
+        self.assertIn("REGRESSION: unexpected-code", text)
+
+    def test_new_symbol_fails_beside_a_shifted_label(self):
+        name = "?fresh@@YAXXZ"
+        code, text = self.run_main((["$L9622"], coff_object("$L9622")),
+                                   (["$L9624", name], coff_object("$L9624", extra=[name])))
+        self.assertEqual(code, 1)
+        self.assertIn("REGRESSION: unexpected-code", text)
+        self.assertIn(f"unexpected emitted code symbol `{name}`", text)
+        self.assertNotIn("$L9624", text)
+
+    def test_missing_or_unreadable_object_fails_closed(self):
+        good = coff_object("$L9622"), coff_object("$L9624")
+        for base, head in ((None, None), (None, good[1]), (good[0], None), (good[0], b"not COFF")):
+            with self.subTest(base=base is not None, head=head):
+                code, text = self.run_main((["$L9622"], base), (["$L9624"], head))
+                self.assertEqual(code, 1)
+                self.assertIn("REGRESSION: unexpected-code", text)
+
+    def test_objects_are_removed_when_the_judge_fails(self):
+        seen = []
+
+        def judge(revision, tus, objects):
+            seen.append(objects)
+            raise precheck.SetupError("judge.py exited 1")
+
+        with self.assertRaises(precheck.SetupError):
+            precheck.judge_sides(judge, "b", "h", precheck.Plan("b", "h", affected=[self.TU]))
+        self.assertFalse(seen[0].exists())
+
+    def test_judge_exports_fresh_and_cached_objects_only(self):
+        export = backends.load_judge_rules({"Path": Path, "shutil": shutil}, backends.JUDGE,
+                                           ("export_objects",))["export_objects"]
+        with tempfile.TemporaryDirectory() as scratch:
+            job, entry, out = (Path(scratch) / name for name in ("job", "entry", "out"))
+            write(job / "obj" / "src_fresh.cpp.obj", b"fresh")
+            write(job / "obj" / "src_error.cpp.obj", b"partial")
+            write(entry / "object.obj", b"cached")
+            write(out / "src_gone.cpp.obj", b"stale")
+            cached = {"tu": "src/cached.cpp", "cache_hit": True, "cache_artifact": str(entry)}
+            export(out, job, [{"tu": "src/fresh.cpp"}, cached, {"tu": "src/gone.cpp"},
+                              {"tu": "src/error.cpp", "error": "error C2065"}])
+            self.assertEqual({path.name: path.read_bytes() for path in out.iterdir()},
+                             {"src_fresh.cpp.obj": b"fresh", "src_cached.cpp.obj": b"cached"})
+            export(out, None, [cached])  # every unit was cached, so the judge made no job directory
 
 
 class PlanTests(unittest.TestCase):

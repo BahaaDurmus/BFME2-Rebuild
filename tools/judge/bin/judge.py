@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Pilot judge: compile TUs of a bfme2-next revision and compare every annotated function to retail.
 
-usage: judge.py REV TU [TU ...] [--diff 0xRVA] [--json]
-       judge.py REV --all [--json]
+usage: judge.py REV TU [TU ...] [--diff 0xRVA] [--json] [--obj-dir DIR]
+       judge.py REV --all [--json] [--obj-dir DIR]
   REV    a branch or commit in the local checker data
   TU     paths under src/
   --all  every src/**/*.cpp and *.c; an empty file list is refused, never read as "every file"
+  --obj-dir  copy each unit's compiled object to DIR (src_path_unit.cpp.obj); a unit that did not compile has none
 Statuses: MATCH (masked bytes equal, same length), PARTIAL n% (best compiled symbol), MISSING, COMPILE_ERROR.
 """
 import hashlib
@@ -1113,12 +1114,23 @@ def log_run(summary,results):
     with LOG.open('a') as log:log.write(json.dumps({'t':time.time(),**summary,'per_tu':[{'tu':r['tu'],'functions':r['functions'],'compile_s':r['compile_s'],'cache_hit':r['cache_hit']} for r in results]})+'\n')
 
 
+def export_objects(destination,job,results):
+    """Copy the object behind each result: this run's, or the one the result cache verified for a hit."""
+    destination.mkdir(parents=True,exist_ok=True)
+    for result in results:
+        name=result['tu'].replace('/','_')+'.obj';target=destination/name
+        target.unlink(missing_ok=True)
+        source=Path(result['cache_artifact'])/'object.obj' if result.get('cache_hit') else job/'obj'/name
+        if not result.get('error') and source.is_file():shutil.copyfile(source,target)
+
+
 def main(argv):
     global _WORK_JOB,_WORK_LED,_WORK_VIEW,_WORK_REQUESTS,_WORK_USE_CACHE,_WORK_IDENTITY
-    diff=None;as_json=False;args=[];keep_job=False;no_cache=False;cache_only=False;all_files=False
+    diff=None;as_json=False;args=[];keep_job=False;no_cache=False;cache_only=False;all_files=False;obj_dir=None
     i=0
     while i<len(argv):
         if argv[i]=='--diff':diff=argv[i+1];i+=2;continue
+        if argv[i]=='--obj-dir':obj_dir=Path(argv[i+1]);i+=2;continue
         if argv[i]=='--keep-job':keep_job=True;i+=1;continue
         if argv[i]=='--json':as_json=True;i+=1;continue
         if argv[i]=='--cache-only':cache_only=True;i+=1;continue
@@ -1166,7 +1178,7 @@ def main(argv):
     if cache_only:
         if checker_hash()!=IMPORTED_CHECKER:raise RuntimeError('CHECKER_CHANGED: re-run judge')
         print(json.dumps({'summary':{'rev':rev,'sha':view.sha,'tus':len(tus),'cache_hits':len(found),'wall_s':round(time.perf_counter()-start,4)},'results':[found[t] for t in tus if t in found],'cache_misses':misses}));return 0
-    remote_rc=remote_judge(argv,misses,cache_only,keep_job,diff)
+    remote_rc=remote_judge(argv,misses,cache_only,keep_job or obj_dir is not None,diff)
     if remote_rc is not None:return remote_rc
     job=None;led=None;prepare_wait=0
     try:
@@ -1187,6 +1199,7 @@ def main(argv):
                 for tu in tus:
                     if found[tu].get('cache_hit'):cache.materialize(found[tu],job,tu)
         results=[found[tu] for tu in tus]
+        if obj_dir is not None:export_objects(obj_dir,job,results)
         if checker_hash()!=IMPORTED_CHECKER:raise RuntimeError('CHECKER_CHANGED: re-run judge')
         if diff:show_diff(job,results,diff,led);return 0
         identity=results[0]['identity'] if results else _WORK_IDENTITY
