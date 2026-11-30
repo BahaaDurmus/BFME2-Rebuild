@@ -723,6 +723,20 @@ void W3DView::setWidth(Int width)
 }
 
 // FUNCTION: BFME2 0x00087C55 size=162 name=?setOrigin@W3DView@@UAEXHH@Z evidence=N:ledger tier=A
+void W3DView::setOrigin(Int x, Int y)
+{
+	m_originX = x;
+	m_originY = y;
+
+	Vector2 vMin, vMax;
+	m_3DCamera->Get_Viewport(vMin, vMax);
+	vMin.X = (Real)x / TheDisplay->getWidth();
+	vMin.Y = (Real)y / TheDisplay->getHeight();
+	m_3DCamera->Set_Viewport(vMin, vMax);
+
+	setWidth(m_width);
+	setHeight(m_height);
+}
 // FUNCTION: BFME2 0x00087CF7 size=75 name=?rva00087CF7@Rva00085947@@QAE_NPBURva00087CF7Vec3@@M@Z evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x00087D42 size=94 name=?rva00087D42@Rva00085947@@QAEPAVVector3@@XZ evidence=?:placeholder tier=A
