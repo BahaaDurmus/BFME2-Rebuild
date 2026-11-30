@@ -11,6 +11,7 @@
 #include "Common/ThingTemplate.h"
 #include "Common/RandomValue.h"
 #include "GameLogic/GameLogic.h"
+#include "GameClient/InGameUI.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/BehaviorModule.h"
 #include "GameLogic/Module/CreateModule.h"
@@ -51,6 +52,22 @@ Bool ThingFactory::attemptRefresh()
 // FUNCTION: BFME2 0x002CF03C size=14 name=?get@Rva002CF03CDivMovField@@QBEHXZ evidence=?:placeholder tier=B hypothesis:K
 
 // FUNCTION: BFME2 0x002CF172 size=87 name=?rva002CF172@W3DThingFactory@@UAE_NPA_N@Z evidence=?:placeholder tier=A
+Bool ThingFactory::attemptReload(Bool *needsRestart)
+{
+	s_reloadNeedsRestart = FALSE;
+	if (loadIniFilesFromLegend())
+	{
+		s_templatesReloaded = TRUE;
+		TheInGameUI->multiplayerMessage(UnicodeString(L"RIF: ThingTemplates (Objects, Units, etc) reloaded"));
+	}
+
+	if (s_reloadNeedsRestart)
+	{
+		*needsRestart = TRUE;
+		s_reloadNeedsRestart = FALSE;
+	}
+	return s_templatesReloaded;
+}
 
 // FUNCTION: BFME2 0x002CF1C9 size=25 name=?rva002CF1C9@Rva002CF1C9@@QAEXXZ evidence=?:placeholder tier=A
 
