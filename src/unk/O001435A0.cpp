@@ -4,11 +4,17 @@
 // Extents and edges are hypotheses; byte verification alone does not establish original TU boundaries.
 // Edges: left=unknown-rows right=unknown-rows; proof_first=false
 // Hypothesis rules: hypothesis:Z, hypothesis:name:invented, hypothesis:padding
+#include "WW3D2/MeshClass.h"
+
 // FUNCTION: BFME2 0x001435A0 size=13 name=?Set_Next_Visible_Skin@MeshClass@@QAEXPAV1@@Z evidence=N:ledger tier=B hypothesis:name:invented
 
 // FUNCTION: BFME2 0x001435B0 size=7 name=?get@Rva001435B0DwordField@@QBEHXZ evidence=?:placeholder tier=B hypothesis:Z
 
 // FUNCTION: BFME2 0x001435C0 size=13 name=?Set_Base_Vertex_Offset@MeshClass@@QAEXH@Z evidence=N:ledger tier=B hypothesis:Z
+void MeshClass::Set_Base_Vertex_Offset(int base)
+{
+	BaseVertexOffset = base;
+}
 
 // FUNCTION: BFME2 0x001435D0 size=7 name=?Get_Base_Vertex_Offset@MeshClass@@QAEHXZ evidence=N:ledger tier=B hypothesis:Z
 

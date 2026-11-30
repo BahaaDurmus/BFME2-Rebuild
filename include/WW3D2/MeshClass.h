@@ -89,6 +89,7 @@ public:
 	LightEnvironmentClass *Get_Lighting_Environment(void) { return LightEnvironment; }
 	int Get_Draw_Call_Count(void) const;
 	void Render_Material_Pass(MaterialPassClass *pass, IndexBufferClass *index_buffer);
+	void Set_Base_Vertex_Offset(int base);
 	int Get_Base_Vertex_Offset(void) const { return BaseVertexOffset; }
 	void Set_Next_Visible_Skin(MeshClass *next_visible) { NextVisibleSkin = next_visible; }
 	MeshClass *Peek_Next_Visible_Skin(void) { return NextVisibleSkin; }
