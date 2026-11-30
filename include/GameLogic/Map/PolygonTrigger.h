@@ -54,4 +54,11 @@ public:
 	Int m_enterExitUserData;						// +0x58
 };
 
+struct Rva002E373CHolder
+{
+	PolygonTrigger *m_first;
+	UnsignedByte m_unk0x04[0x28];
+};
+extern Rva002E373CHolder *g_Va00DBD0F4;
+
 #endif
