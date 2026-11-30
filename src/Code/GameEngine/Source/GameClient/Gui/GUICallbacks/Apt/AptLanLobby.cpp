@@ -18,6 +18,7 @@
 #include "GameClient/Shell.h"
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/GameText.h"
+#include "GameLogic/GhostObject.h"
 class WinInstanceData;
 void Rva00445BAALanLobbyTooltip(GameWindow *, WinInstanceData *, unsigned int);
 void Rva00433D07(GameWindow *, int);
@@ -245,6 +246,10 @@ void Rva00444525Init(void)
 // FUNCTION: BFME2 0x0044455C size=288 name=??1AptLanLobby@@UAE@XZ evidence=N:ledger tier=A
 
 // FUNCTION: BFME2 0x0044467C size=4 name=?ShroudGetData@GhostObject@@UBEPAVPartitionData@@XZ evidence=N:ledger tier=A
+PartitionData *GhostObject::ShroudGetData() const
+{
+	return m_partitionData;
+}
 
 // FUNCTION: BFME2 0x0044469C size=196 name=?rva0044469C@AptLanLobby@@QAEXXZ evidence=?:placeholder tier=A
 
