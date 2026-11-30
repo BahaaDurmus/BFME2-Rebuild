@@ -34,6 +34,11 @@ static const unsigned KnownFVFFormats[] = {
 };
 
 // FUNCTION: BFME2 0x00181250 size=7 name=?Get_FVF_Vertex_Size@@YAII@Z evidence=N:ledger tier=B hypothesis:mm1-neighbour-libfile
+static unsigned Get_FVF_Vertex_Size(unsigned FVF)
+{
+	return D3DXGetFVFVertexSize(FVF);
+}
+
 // FUNCTION: BFME2 0x00181260 size=488 name=?Initialize@FVFInfoClass@@QAEXII_NI@Z evidence=X:map request tier=B hypothesis:mm1-neighbour-class
 void FVFInfoClass::Initialize(unsigned fvf, unsigned vertex_size, bool additional_basis, unsigned extension_count)
 {
