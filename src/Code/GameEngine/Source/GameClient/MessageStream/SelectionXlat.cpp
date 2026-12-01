@@ -4,8 +4,11 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/GameText.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/GameWindowManager.h"
+#include "GameClient/View.h"
 #include "GameLogic/Object.h"
 #include "Common/MessageStream.h"
+#include "Common/ThingTemplate.h"
 #include "Common/UnicodeString.h"
 
 // The selection translator singleton (retail VA 0x00E03220).
@@ -18,6 +21,55 @@ bool CanSelectDrawable(const Drawable *draw, bool dragSelecting);	// 0x0042FA63
 // Extent is a hypothesis; only Object VERIFIED establishes recovery.
 // Edges: left=unknown-rows right=unknown-rows
 // FUNCTION: BFME2 0x0042FA63 size=300 name=?CanSelectDrawable@@YA_NPBVDrawable@@_N@Z evidence=N:ledger tier=B hypothesis:mm1-held-object-same-path
+bool CanSelectDrawable(const Drawable *draw, bool dragSelecting)
+{
+	if (!draw || !draw->getObject())
+		return false;
+
+	const Object *obj = draw->getObject();
+	if (obj->isEffectivelyDead() && !obj->getTemplate()->m_keepSelectableWhenDead &&
+	    !obj->isKindOf(KINDOF_ALWAYS_SELECTABLE))
+		return false;
+
+	if (!obj->isKindOf(KINDOF_SELECTABLE) && obj->isKindOf(KINDOF_FORCEATTACKABLE))
+		return false;
+
+	if (obj->isKindOf(KINDOF_MOVE_ONLY) || draw->isDrawableEffectivelyHidden())
+		return false;
+
+	const unsigned int seeThrough = 0x10000;
+	GameWindow *window = NULL;
+	if (TheWindowManager)
+	{
+		const Coord3D *position = draw->getPosition();
+		ICoord2D screenPosition;
+		TheTacticalView->worldToScreen(position, &screenPosition);
+		window = TheWindowManager->getWindowUnderCursor(screenPosition.x, screenPosition.y, false);
+	}
+
+	while (window)
+	{
+		if (!(window->winGetStatus() & seeThrough))
+			return false;
+		window = window->winGetParent();
+	}
+
+	if (dragSelecting)
+	{
+		const ModelConditionFlagType activelyConstructing = static_cast<ModelConditionFlagType>(73);
+		if (obj->isKindOf(KINDOF_STRUCTURE))
+			return false;
+		if (obj->isKindOf(KINDOF_DOZER) && obj->testModelConditionState(activelyConstructing))
+			return false;
+	}
+
+	if (obj->testStatus(OBJECT_STATUS_UNSELECTABLE) || obj->m_privateStatus2 || !obj->isSelectable())
+		return false;
+	if (dragSelecting && !obj->isLocallyControlled())
+		return false;
+	return true;
+}
+
 // FUNCTION: BFME2 0x0042FB8F size=285 name=?rva0042FB8F@Rva0042FB8F@@QAE_NPAVDrawable@@PAVGameMessage@@@Z evidence=?:placeholder tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x0042FCD1 size=21 name=?killThemKillThemAllWrapper@@YA_NPAVDrawable@@PAX@Z evidence=N:ledger tier=B hypothesis:mm1-held-object-same-path
 // FUNCTION: BFME2 0x0042FD9E size=129 name=??0SelectionTranslator@@QAE@XZ evidence=N:ledger
