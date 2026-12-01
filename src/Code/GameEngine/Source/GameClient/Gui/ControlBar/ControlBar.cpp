@@ -30,6 +30,8 @@
 #include "GameClient/AnimateWindowManager.h"
 // VA 0x00E01D0C (no map name; role name): set when a reloaded CommandSet or CommandButton block replaced an existing object, read by attemptReload 0x0031E7F0 to ask for a restart.
 extern bool ControlBarReloadNeedsRestart;
+// The override-copy guard byte, set around every override copy (shared with SpecialPower.cpp and INIWater.cpp).
+extern unsigned char g_00E01EA8;
 #include "GameClient/GameWindowTransitionsHandler.h"
 extern GameWindowManager *TheWindowManager;
 extern NameKeyGenerator *TheNameKeyGenerator;
@@ -327,6 +329,19 @@ void ControlBar::hideSpecialPowerShortcut( void )
 // FUNCTION: BFME2 0x0031AFDE size=83 name=?rva0031AFDE@Rva0031AFDE@@QAEHXZ evidence=?:placeholder tier=A
 
 // FUNCTION: BFME2 0x0031B05B size=115 name=?rva0031B05B@ControlBar@@QAEPAVCommandSet@@PAV2@@Z evidence=?:placeholder tier=A
+CommandSet *ControlBar::rva0031B05B(CommandSet *commandSet)
+{
+	if (!commandSet)
+		return NULL;
+
+	CommandSet *override = new CommandSet(commandSet->getName(), 0);
+	g_00E01EA8 = 1;
+	*override = *commandSet;
+	g_00E01EA8 = 0;
+	override->markAsOverride();
+	commandSet->setNextOverride(override);
+	return override;
+}
 
 // FUNCTION: BFME2 0x0031B0CE size=102 name=?setDefaultControlBarConfig@ControlBar@@IAEXXZ evidence=N:ledger tier=A
 void ControlBar::setDefaultControlBarConfig()
