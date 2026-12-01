@@ -6,6 +6,10 @@
 // Edges: left=unknown-rows right=unknown-rows; proof_first=false
 // Hypothesis rules: hypothesis:K
 #include "GameLogic/CarryoverUnit.h"
+#include "Common/Xfer.h"
+
+// The shared upgrade-mask transfer; the save code of every owner of an UpgradeMaskType calls it.
+void xferUpgradeMask(Xfer *xfer, UpgradeMaskType *mask);
 
 // FUNCTION: BFME2 0x0037DC62 size=34 name=?IterateTemplates@@YAHPAVRva002206F9Sink@@PAXH@Z evidence=N:ledger tier=B hypothesis:K
 
@@ -22,6 +26,17 @@
 // FUNCTION: BFME2 0x0037DE70 size=9 name=?rva0037DE70@Rva0037DE70@@UAEHH@Z evidence=?:placeholder tier=B hypothesis:K
 
 // FUNCTION: BFME2 0x0037DE79 size=107 name=?xfer@CarryoverUnit@@MAEXPAVXfer@@@Z evidence=N:ledger tier=B hypothesis:K
+void CarryoverUnit::xfer(Xfer *xfer)
+{
+	Xfer::Version version(1, 1);
+	*xfer == version;
+	*xfer == m_unitTemplateName;
+	*xfer == m_unk0x90;
+	*xfer == m_unk0x08;
+	m_unitState.xfer(xfer);
+	xferUpgradeMask(xfer, &m_upgrades);
+	*xfer == m_unk0x0C;
+}
 
 // FUNCTION: BFME2 0x0037DEE4 size=72 name=??1CarryoverUnit@@UAE@XZ evidence=N:ledger tier=B hypothesis:K
 
